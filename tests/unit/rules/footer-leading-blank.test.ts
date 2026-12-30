@@ -55,6 +55,12 @@ describe('footer-leading-blank rule', () => {
     assert.equal(run('feat: x\n\nSome prose.\nBREAKING CHANGE: removed /v1').length, 1);
   });
 
+  it('recognizes a glued Assisted-by trailer', () => {
+    const problems = run('feat: x\n\nSome prose.\nAssisted-by: Claude Code');
+    assert.equal(problems.length, 1);
+    assert.match(problems[0]!.message, /1 trailer-like line/);
+  });
+
   it('recognizes the "token #value" form regardless of the token', () => {
     assert.equal(run('feat: x\n\nSome prose.\nGH #42').length, 1);
   });

@@ -501,4 +501,236 @@ describe('agent-attribution', () => {
       assert.equal(problems.length, 2);
     });
   });
+
+  describe('Assisted-by policy', () => {
+    // Mirror of the plan table: id, label, name (regex source), accounts, commonWord.
+    const AGENTS = [
+      { id: 'claude', label: 'Claude Code', name: 'claude', accounts: ['noreply@anthropic.com'], commonWord: false },
+      { id: 'copilot', label: 'GitHub Copilot', name: 'copilot', accounts: ['copilot@github.com', '+copilot@users.noreply.github.com'], commonWord: false },
+      { id: 'cursor', label: 'Cursor', name: 'cursor', accounts: ['cursoragent@cursor.com', 'noreply@cursor.com'], commonWord: false },
+      { id: 'gemini', label: 'Gemini', name: 'gemini', accounts: ['gemini@google.com', 'gemini-code-assist[bot]@'], commonWord: false },
+      { id: 'codex', label: 'Codex', name: 'codex', accounts: ['noreply@openai.com', 'codex@openai.com'], commonWord: false },
+      { id: 'vibe', label: 'Mistral Vibe', name: 'vibe|mistral|devstral|codestral', accounts: ['vibe@mistral.ai'], commonWord: false },
+      { id: 'aider', label: 'Aider', name: 'aider', accounts: ['noreply@aider.chat'], commonWord: false },
+      { id: 'opencode', label: 'OpenCode', name: 'opencode', accounts: ['noreply@opencode.ai', 'opencode@sst.dev'], commonWord: false },
+      { id: 'windsurf', label: 'Windsurf', name: 'windsurf|cascade', accounts: ['cascade@windsurf.com'], commonWord: false },
+      { id: 'openhands', label: 'OpenHands', name: 'openhands', accounts: ['openhands@all-hands.dev', 'contact@all-hands.dev', 'openhands-agent@users.noreply.github.com'], commonWord: true },
+      { id: 'antigravity', label: 'Antigravity', name: 'antigravity', accounts: [], commonWord: false },
+      { id: 'kiro', label: 'Kiro', name: 'kiro', accounts: [], commonWord: true },
+      { id: 'devin', label: 'Devin', name: 'devin', accounts: ['devin-ai-integration[bot]', 'noreply@cognition.ai'], commonWord: true },
+      { id: 'jules', label: 'Jules', name: 'jules', accounts: ['google-labs-jules[bot]'], commonWord: true },
+      { id: 'junie', label: 'Junie', name: 'junie', accounts: ['junie@jetbrains.com'], commonWord: true },
+      { id: 'cline', label: 'Cline', name: 'cline', accounts: ['noreply@cline.bot', 'bot@cline.bot', 'cline@users.noreply.github.com'], commonWord: true },
+      { id: 'roo', label: 'Roo Code', name: 'roo', accounts: ['roomote@roocode.com'], commonWord: true },
+      { id: 'goose', label: 'Goose', name: 'goose', accounts: ['opensource@block.xyz', 'goose@aaif.dev'], commonWord: true },
+      { id: 'amp', label: 'Amp', name: 'amp', accounts: ['amp@ampcode.com'], commonWord: true },
+      { id: 'open-swe', label: 'Open SWE', name: 'open[ -]swe', accounts: ['open-swe@users.noreply.github.com', 'open-swe[bot]@'], commonWord: false },
+      { id: 'amazon-q', label: 'Amazon Q', name: 'amazon[ -]q', accounts: [], commonWord: false },
+      { id: 'coderabbit', label: 'CodeRabbit', name: 'coderabbit(?:ai)?', accounts: ['noreply@coderabbit.ai', 'coderabbitai[bot]@'], commonWord: false },
+      { id: 'chatgpt', label: 'ChatGPT', name: 'chatgpt|gpt-\\d[\\w.]*', accounts: ['chatgpt@openai.com'], commonWord: false },
+      { id: 'deepseek', label: 'DeepSeek', name: 'deepseek', accounts: [], commonWord: false },
+      { id: 'qwen', label: 'Qwen', name: 'qwen[\\w.]*', accounts: [], commonWord: false },
+      { id: 'grok', label: 'Grok', name: 'grok', accounts: ['noreply@x.ai'], commonWord: false },
+      { id: 'kimi', label: 'Kimi', name: 'kimi', accounts: [], commonWord: true },
+      { id: 'glm', label: 'GLM', name: 'glm', accounts: [], commonWord: false },
+      { id: 'llama', label: 'Llama', name: 'llama', accounts: [], commonWord: false },
+      { id: 'llm', label: 'LLM', name: 'llms?|(?:ai|coding)[ -](?:coding[ -])?(?:agent|assistant|model|tool)', accounts: [], commonWord: false },
+    ];
+
+    const messageOf = (line: string) => `feat: x\n\n${line}`;
+    const expectRejected = (line: string, label: string) => {
+      const problems = run(messageOf(line));
+      assert.equal(problems.length, 1, line);
+      assert.equal(problems[0]!.message, `Commit contains ${label} attribution marker.`, line);
+    };
+
+    it('tables every known agent id', () => {
+      assert.deepEqual(AGENTS.map((a) => a.id), [...KNOWN_AGENT_IDS]);
+    });
+
+    it('accepts Assisted-by for every known agent', () => {
+      for (const agent of AGENTS) {
+        assert.equal(run(messageOf(`Assisted-by: ${agent.label}`)).length, 0, agent.id);
+      }
+      assert.equal(run(messageOf('Assisted-by: Claude <noreply@anthropic.com>')).length, 0);
+    });
+
+    it('rejects a Co-authored-by line naming every known agent', () => {
+      for (const agent of AGENTS) {
+        const line = agent.commonWord
+          ? `Co-authored-by: ${agent.name} agent <x@example.com>`
+          : `Co-authored-by: ${agent.label} <x@example.com>`;
+        expectRejected(line, agent.label);
+      }
+    });
+
+    it('rejects a bare common-word agent name with no email', () => {
+      for (const agent of AGENTS.filter((a) => a.commonWord)) {
+        expectRejected(`Co-authored-by: ${agent.name}`, agent.label);
+      }
+    });
+
+    it('rejects a Co-authored-by line holding every known account', () => {
+      for (const agent of AGENTS) {
+        for (const account of agent.accounts) {
+          expectRejected(`Co-authored-by: Someone <${account}>`, agent.label);
+        }
+      }
+    });
+
+    it('rejects the specific trailer forms', () => {
+      const lines: [string, string][] = [
+        ['Co-authored-by: AI <x@example.com>', 'LLM'],
+        ['Co-authored-by: Devin AI <dev@example.com>', 'Devin'],
+        ['Co-authored-by: Cline Agent[bot] <x@example.com>', 'Cline'],
+        ['Generated-by: Claude Code', 'Claude Code'],
+        ['Made-with: Cursor', 'Cursor'],
+        ['AI-assistant: OpenCode v1.0.203 (Claude Opus 4.5)', 'Claude Code'],
+        ['AI-assisted-by: OpenAI Codex', 'Codex'],
+        ['Co-authored-by:Claude', 'Claude Code'],
+        ['Co-developed-by: GPT-5.5', 'ChatGPT'],
+        ['Generated-by: Devin', 'Devin'],
+        ['Co-authored-by: multica-agent <github@multica.ai>', 'LLM'],
+        ['Signed-off-by: Cursor Agent <cursoragent@cursor.com>', 'Cursor'],
+      ];
+      for (const [line, label] of lines) expectRejected(line, label);
+    });
+
+    it('rejects one line per trailer token form', () => {
+      const tokens = [
+        'AI-authored-by', 'Agent-generated-with', 'Co-implemented-using',
+        'Drafted-by', 'Built-with', 'Developed-using',
+        'AI-assistant', 'AI-agent', 'AI-model', 'AI-tool', 'AI-assisted-by',
+      ];
+      for (const token of tokens) {
+        expectRejected(`${token}: Claude <x@example.com>`, 'Claude Code');
+      }
+    });
+
+    it('rejects the specific phrase forms', () => {
+      const lines: [string, string][] = [
+        ['Authored with GitHub Copilot on behalf of @x.', 'GitHub Copilot'],
+        ['Made with [Cursor](https://cursor.com)', 'Cursor'],
+        ['Generated with Claude Opus 5.5', 'Claude Code'],
+        ['Generated with Claude Code .', 'Claude Code'],
+        ['Generated by Devin AI', 'Devin'],
+        ['Generated with [Devin](https://devin.ai)', 'Devin'],
+      ];
+      for (const [line, label] of lines) expectRejected(line, label);
+    });
+
+    it('rejects one phrase line per terminator', () => {
+      const lines = [
+        'Generated with Claude Code',
+        'Generated with Claude]',
+        'Generated with Claude)',
+        'Generated with Claude(',
+        'Generated with Claude.',
+        'Generated with Claude,',
+        'Generated with Claude*',
+        'Generated with Claude_',
+        'Generated with Claude on behalf of @x',
+        'Generated with Claude assistance',
+      ];
+      for (const line of lines) expectRejected(line, 'Claude Code');
+    });
+
+    it('rejects one phrase line per vendor word', () => {
+      const lines: [string, string][] = [
+        ['Generated with GitHub Copilot', 'GitHub Copilot'],
+        ['Generated with OpenAI Codex', 'Codex'],
+        ['Generated with Google Gemini', 'Gemini'],
+        ['Generated with Mistral Vibe', 'Mistral Vibe'],
+      ];
+      for (const [line, label] of lines) expectRejected(line, label);
+    });
+
+    it('accepts people, non-AI bots and non-authorship trailers', () => {
+      const lines = [
+        'Co-authored-by: Aiden Cline <aidenpcline@gmail.com>',
+        'Co-authored-by: Jules Bertholet <jules.bertholet@gmail.com>',
+        'Co-authored-by: Devin <devinvinson@gmail.com>',
+        'Co-authored-by: Simon Rosenberg <simon@openhands.dev>',
+        'Co-authored-by: Eric Traut <etraut@openai.com>',
+        'Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>',
+        'Signed-off-by: Claude Dupont <claude.dupont@company.com>',
+        'Co-authored-by: Watercascade Ltd <hi@example.com>',
+        'Co-authored-by: Samurai Tool <hello@example.com>',
+        'Created by Devin.',
+        'Written by Jules.',
+        'Reviewed-by: Claude <noreply@anthropic.com>',
+        'Reported-by: Cursor <cursoragent@cursor.com>',
+      ];
+      for (const line of lines) {
+        assert.equal(run(messageOf(line)).length, 0, line);
+      }
+    });
+
+    it('keeps wrapped prose out of phrase matching', () => {
+      const typedoc = 'feat: x\n\ngenerated with typedoc\nThis line documents the Claude Code integration.';
+      assert.equal(run(typedoc).length, 0);
+      assert.equal(run('feat: x\n\nSome body line.\nbuilt with cursor pagination').length, 0);
+    });
+
+    it('does not join an empty trailer value with the next line', () => {
+      const message = 'feat: x\n\nCo-authored-by:\nClaude <noreply@anthropic.com>';
+      assert.equal(run(message).length, 0);
+    });
+
+    it('detects attribution lines on CRLF and U+2028 line terminators', () => {
+      // `.` stops at the first line terminator, so the value never includes it.
+      const expectCrlf = (body: string, label: string | null) => {
+        const problems = run(`feat: x\r\n\r\n${body}\r\n`);
+        if (label === null) {
+          assert.equal(problems.length, 0, body);
+          return;
+        }
+        assert.equal(problems.length, 1, body);
+        assert.equal(problems[0]!.message, `Commit contains ${label} attribution marker.`, body);
+      };
+      expectCrlf('Co-authored-by: Claude <noreply@anthropic.com>\r\nRefs: #1', 'Claude Code');
+      expectCrlf('Generated-by: Claude Code', 'Claude Code');
+      expectCrlf('Signed-off-by: Cursor Agent <cursoragent@cursor.com>', 'Cursor');
+      expectCrlf('Generated with Claude Code', 'Claude Code');
+      expectCrlf('Assisted-by: Claude Code', null);
+      const problems = run('feat: x\n\nCo-authored-by: Claude\u2028x');
+      assert.equal(problems.length, 1);
+      assert.equal(problems[0]!.message, 'Commit contains Claude Code attribution marker.');
+    });
+
+    describe('a line naming two agents', () => {
+      const line = 'Co-authored-by: aider (gpt-4) <noreply@aider.chat>';
+
+      it('reports only the first agent in table order, with the new suggestion', () => {
+        const problems = run(messageOf(line));
+        assert.equal(problems.length, 1);
+        assert.equal(problems[0]!.message, 'Commit contains Aider attribution marker.');
+        assert.equal(
+          problems[0]!.suggestion,
+          'Use "Assisted-by: Aider" instead, or add "aider" to the allow list.',
+        );
+      });
+
+      it('accepts the line when any matching agent is allowed', () => {
+        assert.equal(run(messageOf(line), { allow: ['aider'] }).length, 0);
+        assert.equal(run(messageOf(line), { allow: ['chatgpt'] }).length, 0);
+      });
+    });
+
+    it('patterns still report an Assisted-by line', () => {
+      const problems = run(messageOf('Assisted-by: Claude Code'), { patterns: ['assisted-by'] });
+      assert.equal(problems.length, 1);
+      assert.match(problems[0]!.message, /custom agent-attribution pattern/);
+    });
+
+    it('finishes on 100,000-character hostile lines', () => {
+      // No time assertion: a slow regex would hang the suite.
+      const manyWords = `Co-authored-by: ${'1.1 '.repeat(24996)}`;
+      const longWord = `Generated with Claude ${'1.1.'.repeat(24994)}1!`;
+      assert.equal(manyWords.length, 100000);
+      assert.equal(longWord.length, 100000);
+      assert.equal(run(messageOf(manyWords)).length, 0);
+      assert.equal(run(messageOf(longWord)).length, 0);
+    });
+  });
 });

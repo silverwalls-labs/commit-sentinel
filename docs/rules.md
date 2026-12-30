@@ -22,14 +22,18 @@
 | `signed-off-by` | content | — | `Signed-off-by: Name <email>` footer required |
 | `author-email` | git | `{ pattern?: string }` | Match any (`.+`) |
 | `signed` | git | — | Signing not required |
-| `agent-attribution` | content | `{ allow?: string[], patterns?: string[] }` | Block all known AI-agent markers |
+| `agent-attribution` | content | `{ allow?: string[], patterns?: string[] }` | Block known AI-agent markers except `Assisted-by` |
 | `max-commits` | git | `{ max?: number }` | 10 commits per range |
 
 > **`scope-case` checks every letter, unlike `subject-case`:** `subject-case: lower` only inspects the first letter of the subject, while `scope-case` compares the whole scope against `toLowerCase()` / `toUpperCase()` — `feat(api/UI): x` fails `scope-case: lower` even though its first letter is lowercase. Non-letters (digits, separators) never violate either case.
 
 > **`scope-case` can conflict with `scope-enum`:** the `angular` and `hardened` presets enable `scope-case: lower` at error, so an uppercase `scope-enum` allow-list (e.g. `['API']`) makes every scoped commit fail one rule or the other. Override one side to match, e.g. `'scope-case': ['error', { case: 'upper' }]`, or disable it with `'scope-case': 'off'`.
 
-> **`agent-attribution` known agents:** `claude`, `copilot`, `cursor`, `gemini`, `codex`, `vibe` (Mistral), `aider`, `opencode`, `windsurf` (Cascade). Use `allow` to exempt specific agents; `patterns` to add extra deny regexes for agents not yet in the built-in set. Unknown IDs in `allow` fail at validation time. `patterns` entries are plain regex sources — the `i` and `m` flags are applied automatically.
+> **`agent-attribution` accepts only `Assisted-by`:** AI help may be credited solely via an `Assisted-by` trailer — `Assisted-by: Claude Code` is accepted (and never required), while `Co-authored-by: Claude Code <noreply@anthropic.com>` and `Generated with Claude Code` are rejected. Authorship trailers (`Co-authored-by`, `Generated-by`, `Made-with`, …) and "generated with …" phrases naming a known agent or LLM are problems. `Signed-off-by` is checked by account only, so `Signed-off-by: Claude Dupont <claude.dupont@company.com>` passes. `Reviewed-by`, `Reported-by` and other non-authorship trailers stay out of scope, and human co-authors and non-AI bots (dependabot, renovate, github-actions) pass. Undisclosed AI help cannot be detected.
+
+> **`agent-attribution` known agents:** `claude`, `copilot`, `cursor`, `gemini`, `codex`, `vibe` (Mistral), `aider`, `opencode`, `windsurf` (Cascade), `openhands`, `antigravity`, `kiro`, `devin`, `jules`, `junie`, `cline`, `roo`, `goose`, `amp`, `open-swe`, `amazon-q`, `coderabbit`, `chatgpt`, `deepseek`, `qwen`, `grok`, `kimi`, `glm`, `llama`, `llm`. Names that are also a person's name or a common word (`openhands`, `kiro`, `devin`, `jules`, `junie`, `cline`, `roo`, `goose`, `amp`, `kimi`) are matched strictly: `Devin AI <…>`, a known account, or a bare `Devin` with no email is rejected, but `Devin <devin@example.com>` is taken for a person and passes. When no known agent matches, a co-author name that is exactly `AI` or ends in the word "agent" (e.g. `multica-agent`) counts as `llm`.
+
+> **`agent-attribution` options:** `allow` exempts agents by id — a line naming several agents is accepted when any of them is allowed, and each agent is reported at most once per commit; unknown ids fail at validation time. `patterns` adds extra deny regexes for agents that are not in the built-in set — entries are plain regex sources (the `i` and `m` flags are applied automatically) and may match any line, `Assisted-by` included.
 
 > **`body-min-length` only measures an existing body:** commits without a body pass the rule — pair it with `body-required` to also enforce that a body exists (the hardened preset enables both).
 
