@@ -25,6 +25,7 @@ Options:
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
       --config <path>        Path to config file (default: nearest commit-sentinel.config.ts, searching upward)
+      --preset <name>        Preset to use when no config file is found: strict (default), conventional, angular, hardened
       --json                 Output results as JSON
       --sarif                Output results as SARIF 2.1.0
       --max-warnings <n>     Fail with exit 2 when more than <n> warnings are found
@@ -38,6 +39,7 @@ Examples:
   commit-sentinel --commit HEAD
   commit-sentinel --range main..HEAD
   commit-sentinel --base main
+  commit-sentinel --preset hardened --base main
 `;
 
 
@@ -60,6 +62,7 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
         range: { type: 'string' },
         base: { type: 'string' },
         config: { type: 'string' },
+        preset: { type: 'string' },
         json: { type: 'boolean', default: false },
         sarif: { type: 'boolean', default: false },
         'max-warnings': { type: 'string' },
@@ -86,6 +89,7 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
     range?: string;
     base?: string;
     config?: string;
+    preset?: string;
     json: boolean;
     sarif: boolean;
     'max-warnings'?: string;
@@ -136,6 +140,12 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
   if (values.config === '') {
     return { exitCode: 1, stdout: '', stderr: 'Option --config requires a non-empty value.\n' };
   }
+  if (values.preset === '') {
+    return { exitCode: 1, stdout: '', stderr: 'Option --preset requires a non-empty value.\n' };
+  }
+  if (values.preset !== undefined && values.config !== undefined) {
+    return { exitCode: 1, stdout: '', stderr: 'Cannot use both --preset and --config.\n' };
+  }
 
   // No threshold means no limit: warningCount > Infinity is never true, so the
   // unset case needs no separate code path.
@@ -155,7 +165,10 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
   }
 
   try {
-    const config = await loadConfig(undefined, values.config);
+    const config = await loadConfig(undefined, values.config, values.preset);
+    const notice = values.preset !== undefined && config.configPath !== undefined && !values.quiet
+      ? `ℹ Ignored --preset ${values.preset}: using the config file ${config.configPath}.\n`
+      : '';
     const formatter = values.sarif
       ? sarifFormatter
       : values.json
@@ -165,7 +178,8 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
     // Range-based validation (--range or --base)
     if (values.range !== undefined || values.base !== undefined) {
       const range = values.range ?? `${values.base}..HEAD`;
-      return await validateRange(range, config, formatter, { maxWarnings, quiet: values.quiet });
+      const result = await validateRange(range, config, formatter, { maxWarnings, quiet: values.quiet });
+      return { ...result, stderr: notice + result.stderr };
     }
 
     // Single commit validation
@@ -175,12 +189,13 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
     const git = hasGitSource ? await readGitMetaOrNull(ref) : null;
 
     const report = validate(message, config, git);
-    return finishRun(
+    const result = finishRun(
       [report],
       formatter,
       (options) => formatter.format(report, options),
       { maxWarnings, quiet: values.quiet },
     );
+    return { ...result, stderr: notice + result.stderr };
   } catch (err) {
     return {
       exitCode: 1,

@@ -11,6 +11,7 @@ Options:
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
       --config <path>        Path to config file (default: nearest commit-sentinel.config.ts, searching upward)
+      --preset <name>        Preset to use when no config file is found: strict (default), conventional, angular, hardened
       --json                 Output results as JSON
       --sarif                Output results as SARIF 2.1.0
       --max-warnings <n>     Fail with exit 2 when more than <n> warnings are found
@@ -31,6 +32,9 @@ commit-sentinel --range main..HEAD
 # Validate a PR (shorthand for --range <ref>..HEAD)
 commit-sentinel --base main
 
+# Use the hardened preset when no config file applies
+commit-sentinel --preset hardened --base main
+
 # JSON output for scripting
 commit-sentinel --message "feat: add login" --json
 
@@ -49,6 +53,18 @@ commit-sentinel --range main..HEAD --max-warnings 0
 # Errors only: suppress warnings and success output
 commit-sentinel --commit HEAD --quiet
 ```
+
+## Preset fallback (`--preset <name>`)
+
+`--preset` replaces the `strict` fallback only when no config file applies; a repository's own config remains authoritative. When validation runs (exit `0` or `2`) with a config file, so the preset was ignored, the CLI writes one plain-text line to stderr, without color and without affecting the exit code:
+
+```text
+ℹ Ignored --preset <name>: using the config file <absolute path>.
+```
+
+The line is never written to stdout, `--quiet` hides it, and exit-`1` errors keep their usual output without it. JSON and SARIF stdout payloads are unchanged.
+
+Using `--preset` with `--config` is a usage error (exit `1`), reported before the preset name is checked. An unknown preset name is also an exit-`1` error listing the known names — `strict`, `conventional`, `angular`, and `hardened` — even when a config file exists, so a typo never passes silently.
 
 ## Comment stripping (`--file` / `--stdin`)
 
@@ -81,7 +97,7 @@ Git-generated messages (merge, revert/reapply, `fixup!`/`squash!`/`amend!`) are 
 
 ## Quiet mode (`--quiet`)
 
-`--quiet` suppresses all non-error output for clean CI logs. It only affects the **human** format — combined with `--json`/`--sarif` it is a no-op, and the structured payloads always stay complete.
+`--quiet` suppresses all non-error output for clean CI logs. It suppresses human output as described below; with `--json`/`--sarif`, the structured payloads never change, but the ignored-preset note on stderr is hidden in every format.
 
 - Valid results print nothing, even when warnings are present — including the ignored-commit notice, the skipped-git-rules note, and the empty-range notice.
 - Invalid results print only the error lines and an errors-only summary; warnings are omitted.

@@ -708,6 +708,29 @@ describe('CLI e2e max-commits range rule', () => {
   });
 });
 
+describe('CLI e2e --preset', () => {
+  let dir: string;
+  let previousCwd: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await createFixtureRepo('commit-sentinel-e2e-preset-', ['feat: add login']);
+    process.chdir(dir);
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('uses hardened in a config-less repository', async () => {
+    const result = await runCli(['--preset', 'hardened', '--message', 'feat: add login']);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /scope-required/);
+  });
+});
+
 describe('CLI e2e monorepo config walking', () => {
   let dir: string;
   let previousCwd: string;

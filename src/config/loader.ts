@@ -19,6 +19,8 @@ export interface ResolvedRuleEntry {
 export interface ResolvedConfig {
   /** Map of rule name → resolved entry. Rules set to `'off'` are excluded. */
   rules: Record<string, ResolvedRuleEntry>;
+  /** Absolute path of the config file the rules came from, when one applied. */
+  configPath?: string;
   /**
    * Merged rule registry: built-in rules plus any `plugins` from the user
    * config. When absent, the runner falls back to the built-in rules only.
@@ -116,33 +118,39 @@ async function findConfigFile(startDir: string): Promise<string | null> {
  * 4. Merge `plugins` into the rule registry and auto-enable each plugin rule
  *    at its `meta.defaultSeverity`.
  * 5. Resolve the `extends` preset, then merge user overrides on top.
- * 6. If no config file is found, fall back to the `strict` preset.
+ * 6. If no config file is found, fall back to `fallbackPreset` (`strict` by default).
  *
  * @param cwd - Directory where the config search starts. Defaults to `process.cwd()`.
  * @param configPath - Explicit path to a config file (relative to `cwd`).
+ * @param fallbackPreset - Preset to use when no config file applies. Defaults to `strict`.
  * @returns A fully resolved config with only active rules.
- * @throws When an explicit `configPath` does not exist, the config file fails
- * to import, a plugin rule is malformed or its name collides with a built-in
- * rule or another plugin, a `rules` entry references an unknown rule, or a
- * rule entry has an unknown severity or malformed configuration shape.
+ * @throws When a preset name is unknown, an explicit `configPath` does not exist,
+ * the config file fails to import, a plugin rule is malformed or its name collides
+ * with a built-in rule or another plugin, a `rules` entry references an unknown rule,
+ * or a rule entry has an unknown severity or malformed configuration shape.
  */
-export async function loadConfig(cwd?: string, configPath?: string): Promise<ResolvedConfig> {
+export async function loadConfig(
+  cwd?: string,
+  configPath?: string,
+  fallbackPreset = 'strict',
+): Promise<ResolvedConfig> {
+  const fallback = getPreset(fallbackPreset);
   const dir = cwd ?? process.cwd();
-  const userConfig = await loadUserConfig(dir, configPath);
+  const loaded = await loadUserConfig(dir, configPath);
 
-  if (userConfig === null) {
-    return resolveConfig({ extends: undefined, rules: undefined }, strict);
+  if (loaded === null) {
+    return resolveConfig({ extends: undefined, rules: undefined }, fallback);
   }
 
-  const presetName = userConfig.extends;
+  const presetName = loaded.config.extends;
   const preset = presetName ? getPreset(presetName) : strict;
-  return resolveConfig(userConfig, preset);
+  return { ...resolveConfig(loaded.config, preset), configPath: loaded.path };
 }
 
 async function loadUserConfig(
   dir: string,
   configPath?: string,
-): Promise<UserConfig | null> {
+): Promise<{ config: UserConfig; path: string } | null> {
   let filePath: string;
   if (configPath) {
     filePath = resolve(dir, configPath);
@@ -157,7 +165,8 @@ async function loadUserConfig(
 
   try {
     const mod = (await import(pathToFileURL(filePath).href)) as { default?: UserConfig };
-    return mod.default ?? null;
+    const config = mod.default ?? null;
+    return config === null ? null : { config, path: filePath };
   } catch (err) {
     throw new Error(
       `Failed to load config file "${filePath}": ${(err as Error).message}`,
