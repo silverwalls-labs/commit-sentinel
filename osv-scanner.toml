@@ -10,4 +10,13 @@ id = "GHSA-g3hv-75wg-m249"
 # `npm run docs:build`. Drop this ignore once typedoc ships a release
 # compatible with minimatch >= 11.
 reason = "Dev-only typedoc@0.28.20 -> minimatch chain; patched minimatch 11.x is incompatible with typedoc (breaks docs:build), and the DoS requires attacker-controlled glob patterns typedoc never sees."
-ignoreUntil = "2027-05-01T00:00:00Z"
+effectiveUntil = "2027-05-01T00:00:00Z"
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+# minimatch < 11.0.8 — moderate: minimatch.escape() output can match more or
+# less than the literal input. Same dev-only typedoc@0.28.20 chain and same
+# blocker as above; typedoc only uses the Minimatch class and never calls
+# escape(), so the flaw is unreachable. Drop together with the entry above.
+reason = "Dev-only typedoc@0.28.20 -> minimatch chain; typedoc never calls minimatch.escape(), and patched minimatch 11.x is incompatible with typedoc (breaks docs:build)."
+effectiveUntil = "2027-05-01T00:00:00Z"

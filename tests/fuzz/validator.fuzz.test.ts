@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { validate } from '../../src/runner.ts';
 import { cleanCommitMessage } from '../../src/cleanup.ts';
 import type { ResolvedConfig } from '../../src/config/loader.ts';
@@ -56,8 +56,8 @@ const allRulesConfig: ResolvedConfig = {
 describe('validate fuzz', () => {
   // ── structural invariants ──
 
-  it('never throws for arbitrary message with empty config', () => {
-    fc.assert(
+  it('never throws for arbitrary message with empty config', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, emptyConfig);
         assert.equal(report.valid, true);
@@ -70,8 +70,8 @@ describe('validate fuzz', () => {
     );
   });
 
-  it('never throws for arbitrary message with strict config', () => {
-    fc.assert(
+  it('never throws for arbitrary message with strict config', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, strictConfig);
         assert.equal(typeof report.valid, 'boolean');
@@ -84,8 +84,8 @@ describe('validate fuzz', () => {
     );
   });
 
-  it('never throws for arbitrary message with all rules enabled', () => {
-    fc.assert(
+  it('never throws for arbitrary message with all rules enabled', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, allRulesConfig, null);
         assert.equal(typeof report.valid, 'boolean');
@@ -98,8 +98,8 @@ describe('validate fuzz', () => {
 
   // ── logical invariants ──
 
-  it('valid=true implies errorCount=0', () => {
-    fc.assert(
+  it('valid=true implies errorCount=0', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, strictConfig);
         if (report.valid) {
@@ -110,8 +110,8 @@ describe('validate fuzz', () => {
     );
   });
 
-  it('errorCount > 0 implies valid=false', () => {
-    fc.assert(
+  it('errorCount > 0 implies valid=false', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, strictConfig);
         if (report.errorCount > 0) {
@@ -122,8 +122,8 @@ describe('validate fuzz', () => {
     );
   });
 
-  it('errorCount + warningCount = sum of all problems', () => {
-    fc.assert(
+  it('errorCount + warningCount = sum of all problems', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, allRulesConfig, null);
         let errors = 0;
@@ -140,8 +140,8 @@ describe('validate fuzz', () => {
     );
   });
 
-  it('git-metadata rules are skipped when git is null', () => {
-    fc.assert(
+  it('git-metadata rules are skipped when git is null', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, allRulesConfig, null);
         assert.equal(report.valid || report.errorCount > 0, true);
@@ -152,13 +152,13 @@ describe('validate fuzz', () => {
     );
   });
 
-  it('git-metadata rules run when git is provided', () => {
+  it('git-metadata rules run when git is provided', async () => {
     const gitArb = fc.record({
       authorEmail: fc.stringMatching(/^[a-z]+@[a-z]+\.[a-z]+$/),
       signed: fc.boolean(),
     });
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.string(), gitArb, (message: string, git: { authorEmail: string; signed: boolean }) => {
         const report = validate(message, allRulesConfig, git);
         assert.equal(report.skippedGitRules.length, 0);
@@ -169,10 +169,10 @@ describe('validate fuzz', () => {
 
   // ── ignore invariants ──
 
-  it('any fixup! message is ignored under the default ignores', () => {
+  it('any fixup! message is ignored under the default ignores', async () => {
     // No `ignores` key: the runner falls back to the built-in defaults.
     const config: ResolvedConfig = { rules: strictConfig.rules };
-    fc.assert(
+    await fc.assert(
       fc.property(fc.string(), (suffix: string) => {
         const report = validate(`fixup! ${suffix}`, config);
         assert.equal(report.valid, true);
@@ -184,10 +184,10 @@ describe('validate fuzz', () => {
     );
   });
 
-  it('any single-line Revert "…" message is ignored under the default ignores', () => {
+  it('any single-line Revert "…" message is ignored under the default ignores', async () => {
     const config: ResolvedConfig = { rules: strictConfig.rules };
     const subjectArb = fc.string().map((s: string) => s.replace(/[\r\n]/g, ' '));
-    fc.assert(
+    await fc.assert(
       fc.property(subjectArb, (subject: string) => {
         const report = validate(`Revert "${subject}"`, config);
         assert.equal(report.valid, true);
@@ -198,8 +198,8 @@ describe('validate fuzz', () => {
     );
   });
 
-  it('ignores: [] never produces an ignored report', () => {
-    fc.assert(
+  it('ignores: [] never produces an ignored report', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, strictConfig);
         assert.ok(!('ignored' in report));
@@ -211,10 +211,10 @@ describe('validate fuzz', () => {
 
   // ── config variation ──
 
-  it('handles random severity assignments', () => {
+  it('handles random severity assignments', async () => {
     const severityArb = fc.constantFrom('warn', 'error') as fc.Arbitrary<ActiveSeverity>;
 
-    fc.assert(
+    await fc.assert(
       fc.property(severityArb, severityArb, (fmtSev: ActiveSeverity, typeSev: ActiveSeverity) => {
         const config: ResolvedConfig = {
           rules: {
@@ -235,7 +235,7 @@ describe('validateOptions fuzz', () => {
     ([, rule]) => typeof rule.validateOptions === 'function',
   );
 
-  it('validateOptions never throws for arbitrary option objects', () => {
+  it('validateOptions never throws for arbitrary option objects', async () => {
     const optionsArb = fc.oneof(
       fc.dictionary(fc.string(), fc.anything()),
       fc.constant({}),
@@ -243,7 +243,7 @@ describe('validateOptions fuzz', () => {
     );
 
     for (const [name, rule] of rulesWithValidateOptions) {
-      fc.assert(
+      await fc.assert(
         fc.property(optionsArb, (options: Record<string, unknown>) => {
           const problems = rule.validateOptions!(options);
           assert.ok(Array.isArray(problems), `${name}.validateOptions must return an array`);
@@ -253,11 +253,11 @@ describe('validateOptions fuzz', () => {
     }
   });
 
-  it('validateOptions returns well-formed problems', () => {
+  it('validateOptions returns well-formed problems', async () => {
     const optionsArb = fc.dictionary(fc.string(), fc.anything());
 
     for (const [name, rule] of rulesWithValidateOptions) {
-      fc.assert(
+      await fc.assert(
         fc.property(optionsArb, (options: Record<string, unknown>) => {
           const problems = rule.validateOptions!(options);
           for (const problem of problems) {
@@ -279,8 +279,8 @@ describe('validateOptions fuzz', () => {
 });
 
 describe('formatter fuzz', () => {
-  it('humanFormatter never throws for any validation report', () => {
-    fc.assert(
+  it('humanFormatter never throws for any validation report', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, strictConfig);
         const output = humanFormatter.format(report, { color: false });
@@ -291,8 +291,8 @@ describe('formatter fuzz', () => {
     );
   });
 
-  it('jsonFormatter always produces valid JSON', () => {
-    fc.assert(
+  it('jsonFormatter always produces valid JSON', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, strictConfig);
         const output = jsonFormatter.format(report);
@@ -302,8 +302,8 @@ describe('formatter fuzz', () => {
     );
   });
 
-  it('sarifFormatter always produces valid SARIF', () => {
-    fc.assert(
+  it('sarifFormatter always produces valid SARIF', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, strictConfig);
         const output = sarifFormatter.format(report);
@@ -317,8 +317,8 @@ describe('formatter fuzz', () => {
     );
   });
 
-  it('humanFormatter with color never throws', () => {
-    fc.assert(
+  it('humanFormatter with color never throws', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         const report = validate(message, strictConfig);
         const output = humanFormatter.format(report, { color: true });
@@ -338,8 +338,8 @@ describe('cleanCommitMessage fuzz', () => {
     .string()
     .filter((m: string) => !m.split(/\r?\n/).some((line) => SCISSORS_RE.test(line)));
 
-  it('never throws and always returns a string', () => {
-    fc.assert(
+  it('never throws and always returns a string', async () => {
+    await fc.assert(
       fc.property(fc.string(), (message: string) => {
         assert.equal(typeof cleanCommitMessage(message), 'string');
       }),
@@ -347,8 +347,8 @@ describe('cleanCommitMessage fuzz', () => {
     );
   });
 
-  it('never leaves a column-0 comment line when no scissors line is present', () => {
-    fc.assert(
+  it('never leaves a column-0 comment line when no scissors line is present', async () => {
+    await fc.assert(
       fc.property(noScissorsArb, (message: string) => {
         const cleaned = cleanCommitMessage(message);
         for (const line of cleaned.split('\n')) {
@@ -359,8 +359,8 @@ describe('cleanCommitMessage fuzz', () => {
     );
   });
 
-  it('is idempotent when no scissors line is present', () => {
-    fc.assert(
+  it('is idempotent when no scissors line is present', async () => {
+    await fc.assert(
       fc.property(noScissorsArb, (message: string) => {
         const once = cleanCommitMessage(message);
         assert.equal(cleanCommitMessage(once), once);

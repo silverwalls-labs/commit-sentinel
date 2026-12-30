@@ -1,11 +1,11 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { parseCommit } from '../../src/parser.ts';
 
 describe('parseCommit fuzz', () => {
-  it('never throws for arbitrary string input', () => {
-    fc.assert(
+  it('never throws for arbitrary string input', async () => {
+    await fc.assert(
       fc.property(fc.string(), (input: string) => {
         const result = parseCommit(input);
         assert.equal(typeof result.raw, 'string');
@@ -17,8 +17,8 @@ describe('parseCommit fuzz', () => {
     );
   });
 
-  it('type is always null or a non-empty string', () => {
-    fc.assert(
+  it('type is always null or a non-empty string', async () => {
+    await fc.assert(
       fc.property(fc.string(), (input: string) => {
         const result = parseCommit(input);
         assert.ok(
@@ -29,13 +29,13 @@ describe('parseCommit fuzz', () => {
     );
   });
 
-  it('parses well-formed headers correctly', () => {
+  it('parses well-formed headers correctly', async () => {
     const typeArb = fc.stringMatching(/^[a-z]{1,10}$/);
     const scopeArb = fc.option(fc.stringMatching(/^[a-z][a-z-]{0,19}$/));
     const breakingArb = fc.boolean();
     const subjectArb = fc.stringMatching(/^[a-z][a-z ]{0,49}$/);
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         typeArb,
         scopeArb,
@@ -57,8 +57,8 @@ describe('parseCommit fuzz', () => {
     );
   });
 
-  it('raw always equals the original input', () => {
-    fc.assert(
+  it('raw always equals the original input', async () => {
+    await fc.assert(
       fc.property(fc.string(), (input: string) => {
         const result = parseCommit(input);
         assert.equal(result.raw, input);
@@ -67,8 +67,8 @@ describe('parseCommit fuzz', () => {
     );
   });
 
-  it('header is always the first line of the message', () => {
-    fc.assert(
+  it('header is always the first line of the message', async () => {
+    await fc.assert(
       fc.property(fc.string(), (input: string) => {
         const result = parseCommit(input);
         const firstLine = input.split(/\r?\n/, 1)[0] ?? '';
@@ -78,9 +78,9 @@ describe('parseCommit fuzz', () => {
     );
   });
 
-  it('body is null when there is no blank line after header', () => {
+  it('body is null when there is no blank line after header', async () => {
     const headerArb = fc.stringMatching(/^[a-z]+: [a-z ]+$/);
-    fc.assert(
+    await fc.assert(
       fc.property(headerArb, (header: string) => {
         const result = parseCommit(header);
         assert.equal(result.body, null);
@@ -89,8 +89,8 @@ describe('parseCommit fuzz', () => {
     );
   });
 
-  it('body never starts or ends with a blank line', () => {
-    fc.assert(
+  it('body never starts or ends with a blank line', async () => {
+    await fc.assert(
       fc.property(fc.string(), (input: string) => {
         const { body } = parseCommit(input);
         if (body === null) return;
@@ -102,12 +102,12 @@ describe('parseCommit fuzz', () => {
     );
   });
 
-  it('handles messages with multiple blank lines without crashing', () => {
+  it('handles messages with multiple blank lines without crashing', async () => {
     const linesArb = fc.array(
       fc.oneof(fc.constant(''), fc.stringMatching(/^[a-z ]{1,40}$/)),
       { minLength: 1, maxLength: 20 },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(linesArb, (lines: string[]) => {
         const message = lines.join('\n');
         const result = parseCommit(message);
@@ -118,8 +118,8 @@ describe('parseCommit fuzz', () => {
     );
   });
 
-  it('footers array is always valid', () => {
-    fc.assert(
+  it('footers array is always valid', async () => {
+    await fc.assert(
       fc.property(fc.string(), (input: string) => {
         const result = parseCommit(input);
         for (const footer of result.footers) {
@@ -132,12 +132,12 @@ describe('parseCommit fuzz', () => {
     );
   });
 
-  it('handles CRLF line endings the same as LF', () => {
+  it('handles CRLF line endings the same as LF', async () => {
     const typeArb = fc.stringMatching(/^[a-z]{1,5}$/);
     const subjectArb = fc.stringMatching(/^[a-z ]{1,20}$/);
     const bodyArb = fc.stringMatching(/^[a-z ]{1,30}$/);
 
-    fc.assert(
+    await fc.assert(
       fc.property(typeArb, subjectArb, bodyArb, (type: string, subject: string, body: string) => {
         const lf = `${type}: ${subject}\n\n${body}`;
         const crlf = `${type}: ${subject}\r\n\r\n${body}`;
@@ -151,8 +151,8 @@ describe('parseCommit fuzz', () => {
     );
   });
 
-  it('handles very long messages without crashing', () => {
-    fc.assert(
+  it('handles very long messages without crashing', async () => {
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 1000, maxLength: 10000 }),
         (input: string) => {
