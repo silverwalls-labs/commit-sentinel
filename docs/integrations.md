@@ -2,7 +2,28 @@
 
 ## Git hooks
 
-In a `commit-msg` hook the message file (`$1`, typically `.git/COMMIT_EDITMSG`) still contains git's `#` template comments — commit-sentinel strips them (and any scissors section) automatically when reading via `--file` or `--stdin`, so no pre-processing is needed.
+In a `commit-msg` hook the message file (`$1`, typically `.git/COMMIT_EDITMSG`) still contains git's `#` template comments — commit-sentinel strips them (and any scissors section) automatically when reading via `--file` or `--stdin`, so no pre-processing is needed. This also applies with `git commit -m`, where git keeps lines starting with `#` — see [Comment stripping](./cli.md#comment-stripping---file----stdin).
+
+### Without a hook framework
+
+```bash
+npm install --save-dev @silverwalls-labs/commit-sentinel
+npx @silverwalls-labs/commit-sentinel hooks install
+```
+
+Without a local or global install the hook checks nothing, so install the package first — as a dev dependency, as above, or globally. `hooks install` writes a `commit-msg` hook into the repository's own hooks directory and makes it executable. Git does not share hooks, so each developer runs it once per clone — or the project adds it to its scripts:
+
+```json
+{
+  "scripts": {
+    "prepare": "commit-sentinel hooks install || exit 0"
+  }
+}
+```
+
+Run `npm run prepare` once after adding the script — a plain `npm install` or `npm ci` runs `prepare`, but `npm install <package>` does not. `|| exit 0` keeps `npm install` working without a repository or with another hook in place, and works in both `sh` and `cmd`. Running `install` again is safe — it reports the hook as already installed and exits `0`. It never overwrites a hook it did not write: with your own `commit-msg` hook or a `core.hooksPath` (Husky, a directory shared by all repositories), it stops with exit `1` and shows the line to add instead.
+
+The hook runs `commit-sentinel --file "$1"` from the repository's `node_modules/.bin` when present, falling back to a global install. When `node` or commit-sentinel is missing, it prints a warning and lets the commit through — a missing tool never blocks a commit, but any failure of commit-sentinel itself (broken configuration included) does. `git commit --no-verify` skips the hook entirely. Remove the hook with `npx @silverwalls-labs/commit-sentinel hooks uninstall`; it is removed only while its content is exactly what `install` wrote.
 
 ### Using with Husky
 

@@ -30,6 +30,9 @@ commit-sentinel --file .git/COMMIT_EDITMSG
 
 # Validate all commits in a PR
 commit-sentinel --base main
+
+# Check every commit with a git commit-msg hook (run once per clone)
+npx @silverwalls-labs/commit-sentinel hooks install
 ```
 
 ## Configuration

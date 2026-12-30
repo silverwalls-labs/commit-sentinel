@@ -12,15 +12,19 @@ import { jsonFormatter } from './formatters/json.ts';
 import { sarifFormatter } from './formatters/sarif.ts';
 import type { Formatter, FormatOptions } from './formatters/types.ts';
 import { createConfigFile } from './init.ts';
+import { installHook, uninstallHook } from './hooks.ts';
 import { VERSION } from './version.ts';
 
 const HELP = `Usage: commit-sentinel [options]
        commit-sentinel init [--preset <name>]
+       commit-sentinel hooks <install|uninstall>
 
 Validate git commit messages.
 
 Commands:
   init                       Create a commit-sentinel.config.ts in the current directory
+  hooks install              Check commit messages with a git commit-msg hook
+  hooks uninstall            Remove that hook
 
 Options:
   -m, --message <message>    Validate a commit message string
@@ -46,6 +50,7 @@ Examples:
   commit-sentinel --base main
   commit-sentinel --preset hardened --base main
   commit-sentinel init --preset conventional
+  commit-sentinel hooks install
 `;
 
 
@@ -57,6 +62,7 @@ export interface RunResult {
 
 export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
   if (argv[0] === 'init') return runInit(argv.slice(1));
+  if (argv[0] === 'hooks') return runHooks(argv.slice(1));
   let parsed: ReturnType<typeof parseArgs>;
   try {
     parsed = parseArgs({
@@ -214,8 +220,9 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
 
 /**
  * `commit-sentinel init [--preset <name>]` — write a starter config in the
- * current directory. Reached only when `init` is the first argument; every
- * other invocation validates commits exactly as before.
+ * current directory. Reached only when `init` is the first argument; `hooks`
+ * is dispatched the same way, and every other invocation validates commits
+ * exactly as before.
  */
 async function runInit(argv: ReadonlyArray<string>): Promise<RunResult> {
   let parsed: ReturnType<typeof parseArgs>;
@@ -249,6 +256,72 @@ async function runInit(argv: ReadonlyArray<string>): Promise<RunResult> {
     return {
       exitCode: 0,
       stdout: `✔ Created ${path} using the ${values.preset ?? 'strict'} preset.\n`,
+      stderr: '',
+    };
+  } catch (err) {
+    return {
+      exitCode: 1,
+      stdout: '',
+      stderr: `${(err as Error).message}\n`,
+    };
+  }
+}
+
+/**
+ * `commit-sentinel hooks <install|uninstall>` — write or remove the git
+ * `commit-msg` hook of the current repository. Reached only when `hooks` is
+ * the first argument; output is always plain text without color.
+ */
+async function runHooks(argv: ReadonlyArray<string>): Promise<RunResult> {
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args: [...argv],
+      options: {
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+      strict: true,
+      allowPositionals: true,
+    });
+  } catch (err) {
+    return {
+      exitCode: 1,
+      stdout: '',
+      stderr: `${(err as Error).message}\n${HELP}`,
+    };
+  }
+
+  const values = parsed.values as { help: boolean };
+
+  if (values.help) return { exitCode: 0, stdout: HELP, stderr: '' };
+
+  const [command, ...rest] = parsed.positionals;
+  if ((command !== 'install' && command !== 'uninstall') || rest.length > 0) {
+    return {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'Use "commit-sentinel hooks install" or "commit-sentinel hooks uninstall".\n',
+    };
+  }
+
+  try {
+    if (command === 'install') {
+      const result = await installHook(process.cwd());
+      const message = result.created
+        ? `✔ Installed the commit-msg hook: ${result.path}\n`
+        : `✔ The commit-msg hook is already installed: ${result.path}\n`;
+      // The hook falls back to a global install; say so when there is no local one.
+      const note = result.toolMissingIn === null
+        ? ''
+        : `ℹ commit-sentinel is not installed in ${result.toolMissingIn}. The hook uses a global install if there is one; otherwise commits are not checked.\n`;
+      return { exitCode: 0, stdout: message, stderr: note };
+    }
+    const result = await uninstallHook(process.cwd());
+    return {
+      exitCode: 0,
+      stdout: result.removed
+        ? `✔ Removed the commit-msg hook: ${result.path}\n`
+        : '✔ No commit-msg hook is installed.\n',
       stderr: '',
     };
   } catch (err) {

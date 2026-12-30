@@ -3,11 +3,14 @@
 ```
 Usage: commit-sentinel [options]
        commit-sentinel init [--preset <name>]
+       commit-sentinel hooks <install|uninstall>
 
 Validate git commit messages.
 
 Commands:
   init                       Create a commit-sentinel.config.ts in the current directory
+  hooks install              Check commit messages with a git commit-msg hook
+  hooks uninstall            Remove that hook
 
 Options:
   -m, --message <message>    Validate a commit message string
@@ -33,11 +36,12 @@ Examples:
   commit-sentinel --base main
   commit-sentinel --preset hardened --base main
   commit-sentinel init --preset conventional
+  commit-sentinel hooks install
 ```
 
 ## Init (`commit-sentinel init`)
 
-`commit-sentinel init [--preset <name>]` writes a starter `commit-sentinel.config.ts` in the current directory. `init` must be the first argument; every other invocation validates commits exactly as before.
+`commit-sentinel init [--preset <name>]` writes a starter `commit-sentinel.config.ts` in the current directory. `init` must be the first argument; every other invocation except `hooks` validates commits exactly as before.
 
 - **Preset:** defaults to `strict` — the same preset used when no config file applies, so running `init` alone never changes which commits pass. `--preset <name>` picks another built-in preset (`strict`, `conventional`, `angular`, `hardened`); an unknown name is an error listing the known names.
 - **Form:** the written file uses `export default` when the nearest `package.json` (walking upward) has `"type": "module"` or there is no `package.json` at all, and `module.exports =` otherwise — so Node can always load it. See [Which form to use](./configuration.md#which-form-to-use).
@@ -45,6 +49,12 @@ Examples:
 - **Not interactive:** no hook installation, no install step, and no options other than `--preset` and `--help`.
 
 Exit codes: `0` on success — stdout carries `✔ Created <path> using the <name> preset.`, stderr is empty. `1` on any error — unknown preset, an existing config, an unreadable `package.json`, an unwritable location — with the message on stderr and stdout empty. `init --help` prints the full help and exits `0`.
+
+## Hooks (`commit-sentinel hooks`)
+
+`commit-sentinel hooks install` writes a `commit-msg` hook into the repository's own hooks directory — the one git uses when `core.hooksPath` is unset, shared with linked worktrees — and makes it executable. Running it again is safe: it reports the hook as already installed and exits `0`, so it can run from a `prepare` script. It never overwrites or edits a hook it did not write: when a different `commit-msg` hook exists, or git reads its hooks from another directory (`core.hooksPath` — Husky, or a directory shared by all repositories), it stops, changes nothing, and prints the line to add to the hook you use. `commit-sentinel hooks uninstall` removes the hook only while its content is exactly what `install` wrote; when nothing is installed, it exits `0`.
+
+Exit codes: `0` on success — stdout carries one of `✔ Installed the commit-msg hook: <path>`, `✔ The commit-msg hook is already installed: <path>`, `✔ Removed the commit-msg hook: <path>`, or `✔ No commit-msg hook is installed.` — and `1` on any error (not a git working tree, a foreign hook, another hooks directory), with the message on stderr and stdout empty. When commit-sentinel is not installed in the repository, `install` additionally writes a note to stderr — still exit `0` — because the hook then relies on a global install and lets the commit through when there is none. See [integrations.md](./integrations.md#git-hooks) for the recommended setup.
 
 ## Examples
 
