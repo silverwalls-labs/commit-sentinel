@@ -57,6 +57,18 @@ describe('presets', () => {
     assert.deepEqual(angular['footer-max-line-length'], ['error', { max: 100 }]);
   });
 
+  it('angular preset enforces lowercase scopes at error', () => {
+    assert.deepEqual(angular['scope-case'], ['error', { case: 'lower' }]);
+  });
+
+  it('hardened preset enforces lowercase scopes at error', () => {
+    assert.deepEqual(hardened['scope-case'], ['error', { case: 'lower' }]);
+  });
+
+  it('angular preset requires a BREAKING CHANGE footer for the ! marker', () => {
+    assert.deepEqual(angular['breaking-change'], ['error', { requireFooter: true }]);
+  });
+
   it('every preset enables max-commits at error', () => {
     for (const [name, preset] of Object.entries({ strict, conventional, angular })) {
       assert.deepEqual(

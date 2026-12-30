@@ -6,6 +6,7 @@
 | `type-enum` | format | `{ allowed?: string[] }` | Types from the active preset |
 | `scope-enum` | format | `{ allowed?: string[] }` | No restriction (empty list) |
 | `scope-required` | format | — | Scope is optional |
+| `scope-case` | content | `{ case?: 'lower' \| 'upper' }` | `'lower'` |
 | `subject-max-length` | content | `{ max?: number }` | 72 characters |
 | `subject-min-length` | content | `{ min?: number }` | 1 character |
 | `subject-case` | content | `{ case?: 'lower' \| 'sentence' \| 'upper' }` | `'lower'` |
@@ -23,6 +24,10 @@
 | `signed` | git | — | Signing not required |
 | `agent-attribution` | content | `{ allow?: string[], patterns?: string[] }` | Block all known AI-agent markers |
 | `max-commits` | git | `{ max?: number }` | 10 commits per range |
+
+> **`scope-case` checks every letter, unlike `subject-case`:** `subject-case: lower` only inspects the first letter of the subject, while `scope-case` compares the whole scope against `toLowerCase()` / `toUpperCase()` — `feat(api/UI): x` fails `scope-case: lower` even though its first letter is lowercase. Non-letters (digits, separators) never violate either case.
+
+> **`scope-case` can conflict with `scope-enum`:** the `angular` and `hardened` presets enable `scope-case: lower` at error, so an uppercase `scope-enum` allow-list (e.g. `['API']`) makes every scoped commit fail one rule or the other. Override one side to match, e.g. `'scope-case': ['error', { case: 'upper' }]`, or disable it with `'scope-case': 'off'`.
 
 > **`agent-attribution` known agents:** `claude`, `copilot`, `cursor`, `gemini`, `codex`, `vibe` (Mistral), `aider`, `opencode`, `windsurf` (Cascade). Use `allow` to exempt specific agents; `patterns` to add extra deny regexes for agents not yet in the built-in set. Unknown IDs in `allow` fail at validation time. `patterns` entries are plain regex sources — the `i` and `m` flags are applied automatically.
 

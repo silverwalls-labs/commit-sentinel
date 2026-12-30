@@ -3,6 +3,7 @@ import { formatRule } from './format.ts';
 import { typeEnumRule } from './type-enum.ts';
 import { scopeEnumRule } from './scope-enum.ts';
 import { scopeRequiredRule } from './scope-required.ts';
+import { scopeCaseRule } from './scope-case.ts';
 import { subjectMaxLengthRule } from './subject-max-length.ts';
 import { subjectMinLengthRule } from './subject-min-length.ts';
 import { subjectCaseRule } from './subject-case.ts';
@@ -21,12 +22,13 @@ import { signedOffByRule } from './signed-off-by.ts';
 import { agentAttributionRule } from './agent-attribution.ts';
 import { maxCommitsRule } from './max-commits.ts';
 
-/** All 21 built-in rules, keyed by name. */
+/** All 22 built-in rules, keyed by name. */
 export const builtinRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
   ['format', formatRule],
   ['type-enum', typeEnumRule],
   ['scope-enum', scopeEnumRule],
   ['scope-required', scopeRequiredRule],
+  ['scope-case', scopeCaseRule],
   ['subject-max-length', subjectMaxLengthRule],
   ['subject-min-length', subjectMinLengthRule],
   ['subject-case', subjectCaseRule],

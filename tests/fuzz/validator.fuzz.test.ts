@@ -34,6 +34,7 @@ const allRulesConfig: ResolvedConfig = {
     'type-enum': { severity: 'error', options: { allowed: ['feat', 'fix', 'chore'] } },
     'scope-enum': { severity: 'warn', options: { allowed: ['api', 'ui', 'core'] } },
     'scope-required': { severity: 'warn', options: {} },
+    'scope-case': { severity: 'warn', options: { case: 'lower' } },
     'header-max-length': { severity: 'warn', options: { max: 100 } },
     'subject-max-length': { severity: 'warn', options: { max: 72 } },
     'subject-min-length': { severity: 'error', options: { min: 1 } },

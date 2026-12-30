@@ -102,6 +102,60 @@ describe('CLI run()', () => {
     assert.match(result.stderr, /body-min-length/);
   });
 
+  it('angular preset rejects an uppercase scope', async () => {
+    const configPath = join(dir, 'angular.config.ts');
+    await writeFile(configPath, `export default { extends: 'angular' };`);
+
+    const result = await run(['--message', 'feat(API): add x', '--config', configPath]);
+    assert.equal(result.exitCode, 2);
+    assert.match(result.stderr, /scope-case/);
+  });
+
+  it('angular preset rejects a breaking marker without a footer', async () => {
+    const configPath = join(dir, 'angular.config.ts');
+    await writeFile(configPath, `export default { extends: 'angular' };`);
+
+    const result = await run(['--message', 'feat!: add x', '--config', configPath]);
+    assert.equal(result.exitCode, 2);
+    assert.match(result.stderr, /breaking-change/);
+  });
+
+  it('angular preset accepts a breaking marker with a footer', async () => {
+    const configPath = join(dir, 'angular.config.ts');
+    await writeFile(configPath, `export default { extends: 'angular' };`);
+
+    const message = 'feat!: drop API\n\nBREAKING CHANGE: removed /v1';
+    const result = await run(['--message', message, '--config', configPath]);
+    assert.equal(result.exitCode, 0);
+  });
+
+  it('angular preset accepts a breaking footer without the marker', async () => {
+    const configPath = join(dir, 'angular.config.ts');
+    await writeFile(configPath, `export default { extends: 'angular' };`);
+
+    const message = 'feat: drop API\n\nBREAKING CHANGE: removed /v1';
+    const result = await run(['--message', message, '--config', configPath]);
+    assert.equal(result.exitCode, 0);
+  });
+
+  it('angular preset accepts a trailing ! in the subject', async () => {
+    const configPath = join(dir, 'angular.config.ts');
+    await writeFile(configPath, `export default { extends: 'angular' };`);
+
+    const result = await run(['--message', 'feat: add login!', '--config', configPath]);
+    assert.equal(result.exitCode, 0);
+  });
+
+  it('conventional preset accepts an uppercase scope and a breaking marker', async () => {
+    const configPath = join(dir, 'conventional.config.ts');
+    await writeFile(configPath, `export default { extends: 'conventional' };`);
+
+    const upperScope = await run(['--message', 'feat(API): add x', '--config', configPath]);
+    assert.equal(upperScope.exitCode, 0);
+    const breaking = await run(['--message', 'feat!: add x', '--config', configPath]);
+    assert.equal(breaking.exitCode, 0);
+  });
+
   it('exits 2 for invalid message', async () => {
     const result = await run(['--message', 'bad message']);
     assert.equal(result.exitCode, 2);
