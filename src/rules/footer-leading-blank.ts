@@ -10,6 +10,7 @@ const KNOWN_TRAILER_TOKENS: ReadonlySet<string> = new Set([
   'signed-off-by',
   'co-authored-by',
   'co-developed-by',
+  'assisted-by',
   'reviewed-by',
   'acked-by',
   'tested-by',

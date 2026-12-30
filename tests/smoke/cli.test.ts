@@ -438,6 +438,33 @@ describe('CLI run() --preset without a config file', () => {
     assert.match(result.stderr, /scope-required/);
   });
 
+  describe('agent-attribution under --preset hardened', () => {
+    const compliantMessage = `feat(core): add login
+
+Explain why the login page is needed here.
+
+Refs: #1
+Assisted-by: Claude Code
+Signed-off-by: Jane Doe <jane@example.com>`;
+
+    it('exits 0 with an Assisted-by trailer', async () => {
+      const result = await run(['--message', compliantMessage, '--preset', 'hardened']);
+      assert.equal(result.exitCode, 0);
+    });
+
+    it('exits 2 with only agent-attribution firing for a Generated-by trailer', async () => {
+      const message = compliantMessage.replace(
+        'Assisted-by: Claude Code',
+        'Generated-by: Claude Code',
+      );
+      const result = await run(['--message', message, '--preset', 'hardened']);
+      assert.equal(result.exitCode, 2);
+      assert.match(result.stderr, /\[agent-attribution\]/);
+      const tags = [...result.stderr.matchAll(/\[([a-z-]+)\]/g)].map((m) => m[1]);
+      assert.deepEqual(tags, ['agent-attribution']);
+    });
+  });
+
   const usageCases = [
     {
       name: 'an unknown preset',
