@@ -834,6 +834,66 @@ describe('CLI e2e identity rules', () => {
   });
 });
 
+describe('CLI e2e message-pattern rule', () => {
+  let dir: string;
+  let previousCwd: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await createFixtureRepo('commit-sentinel-e2e-msgpattern-', ['chore: seed']);
+    await writeFile(
+      join(dir, 'commit-sentinel.config.ts'),
+      `export default {
+        rules: {
+          'format': 'off',
+          'message-pattern': ['error', { pattern: '^[A-Z]+-\\\\d+ .+\\\\n\\\\n.+\\\\n\\\\nRefs #\\\\d+$' }],
+        },
+      };\n`,
+    );
+    const messageFile = join(dir, 'message.txt');
+    await writeFile(
+      messageFile,
+      'ABC-1 Add x\n\n# Why?\n\nbecause  \n\n\n\nRefs #1\n# Please enter the commit message\n',
+    );
+    await execFileAsync(
+      'git',
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+        'commit', '--allow-empty', '--cleanup=strip', '-F', messageFile],
+      { cwd: dir, env: gitEnv },
+    );
+    process.chdir(dir);
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('--file, --commit HEAD and --range HEAD~1..HEAD all exit 0', async () => {
+    for (const args of [
+      ['--file', join(dir, 'message.txt')],
+      ['--commit', 'HEAD'],
+      ['--range', 'HEAD~1..HEAD'],
+    ]) {
+      const result = await runCli(args);
+      assert.equal(result.exitCode, 0, `${args.join(' ')}: ${result.stderr}`);
+    }
+  });
+
+  it('exits 2 for a commit that does not match the pattern', async () => {
+    await execFileAsync(
+      'git',
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+        'commit', '--allow-empty', '-m', 'feat: add y'],
+      { cwd: dir, env: gitEnv },
+    );
+    const result = await runCli(['--commit', 'HEAD']);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /\[message-pattern\]/);
+  });
+});
+
 describe('CLI e2e --preset', () => {
   let dir: string;
   let previousCwd: string;

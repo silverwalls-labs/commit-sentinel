@@ -3,12 +3,14 @@ import { describe, it } from 'node:test';
 import * as fc from 'fast-check';
 import { validate } from '../../src/runner.ts';
 import { cleanCommitMessage } from '../../src/cleanup.ts';
+import { parseCommit } from '../../src/parser.ts';
 import type { ResolvedConfig } from '../../src/config/loader.ts';
 import type { ActiveSeverity } from '../../src/rules/types.ts';
 import { humanFormatter } from '../../src/formatters/human.ts';
 import { jsonFormatter } from '../../src/formatters/json.ts';
 import { sarifFormatter } from '../../src/formatters/sarif.ts';
 import { builtinRules } from '../../src/rules/registry.ts';
+import { messagePatternRule } from '../../src/rules/message-pattern.ts';
 
 // ── shared configs ──
 
@@ -33,9 +35,11 @@ const allRulesConfig: ResolvedConfig = {
     'format': { severity: 'error', options: {} },
     'type-enum': { severity: 'error', options: { allowed: ['feat', 'fix', 'chore'] } },
     'scope-enum': { severity: 'warn', options: { allowed: ['api', 'ui', 'core'] } },
+    'scope-pattern': { severity: 'warn', options: { pattern: '^[a-z,]+$' } },
     'scope-required': { severity: 'warn', options: {} },
     'scope-case': { severity: 'warn', options: { case: 'lower' } },
     'header-max-length': { severity: 'warn', options: { max: 100 } },
+    'message-pattern': { severity: 'warn', options: { pattern: '^feat' } },
     'subject-max-length': { severity: 'warn', options: { max: 72 } },
     'subject-min-length': { severity: 'error', options: { min: 1 } },
     'subject-case': { severity: 'warn', options: { case: 'lower' } },
@@ -177,6 +181,33 @@ describe('validate fuzz', () => {
         },
       ),
       { numRuns: 200 },
+    );
+  });
+
+  it('message-pattern ignores trailing blank lines and trailing spaces', async () => {
+    // Multi-line messages: fc.string() alone never generates a newline.
+    const messageArb = fc.array(fc.string(), { maxLength: 5 }).map((lines) => lines.join('\n'));
+    const pattern = '[a-m]$';
+    const problemsFor = (message: string) =>
+      messagePatternRule.validate({
+        commit: parseCommit(message),
+        git: null,
+        options: { pattern },
+      });
+
+    await fc.assert(
+      fc.property(messageArb, (message: string) => {
+        const base = problemsFor(message);
+        const variants = [
+          `${message}\n`,
+          `${message}\n\n\n`,
+          message.split('\n').map((line) => `${line}  `).join('\n'),
+        ];
+        for (const variant of variants) {
+          assert.deepEqual(problemsFor(variant), base);
+        }
+      }),
+      { numRuns: 500 },
     );
   });
 

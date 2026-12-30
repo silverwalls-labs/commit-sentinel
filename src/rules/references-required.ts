@@ -1,13 +1,10 @@
 import { defineRule } from './define-rule.ts';
-
-interface ReferencesRequiredOptions {
-  pattern?: string;
-}
+import { checkPatternOption, compilePattern, type PatternOptions } from './pattern.ts';
 
 /** GitHub-style issue reference: `#42`, `(#42)` — but not `abc#42` or `#42abc`. */
 const DEFAULT_PATTERN = String.raw`(?<![\w#])#\d+\b`;
 
-export const referencesRequiredRule = defineRule<ReferencesRequiredOptions>({
+export const referencesRequiredRule = defineRule<PatternOptions>({
   meta: {
     name: 'references-required',
     description: 'Commit must reference an issue in the header or a footer',
@@ -16,42 +13,12 @@ export const referencesRequiredRule = defineRule<ReferencesRequiredOptions>({
     defaultSeverity: 'error',
   },
   validateOptions(options) {
-    if (options.pattern !== undefined && typeof options.pattern !== 'string') {
-      return [
-        {
-          message: `Invalid references-required pattern: "${String(options.pattern)}". "pattern" must be a string.`,
-          suggestion: 'Check the regex syntax in your config.',
-        },
-      ];
-    }
-    const pattern = options.pattern ?? DEFAULT_PATTERN;
-    try {
-      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-      new RegExp(pattern);
-      return [];
-    } catch {
-      return [
-        {
-          message: `Invalid references-required pattern: "${pattern}".`,
-          suggestion: 'Check the regex syntax in your config.',
-        },
-      ];
-    }
+    return checkPatternOption('references-required', options.pattern);
   },
   validate({ commit, options }) {
     const pattern = options.pattern ?? DEFAULT_PATTERN;
-    let re: RegExp;
-    try {
-      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-      re = new RegExp(pattern);
-    } catch {
-      return [
-        {
-          message: `Invalid references-required pattern: "${pattern}".`,
-          suggestion: 'Check the regex syntax in your config.',
-        },
-      ];
-    }
+    const re = compilePattern('references-required', pattern);
+    if (!(re instanceof RegExp)) return [re];
 
     if (re.test(commit.header)) return [];
 
