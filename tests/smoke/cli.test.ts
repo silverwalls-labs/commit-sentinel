@@ -26,6 +26,7 @@ describe('CLI run()', () => {
     const result = await run(['--help']);
     assert.equal(result.exitCode, 0);
     assert.match(result.stdout, /Usage: commit-sentinel/);
+    assert.match(result.stdout, /--preset <name>/);
   });
 
   it('prints version and exits 0', async () => {
@@ -403,6 +404,191 @@ describe('CLI run()', () => {
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, /conflicts with a built-in rule/);
     });
+  });
+});
+
+describe('CLI run() --preset without a config file', () => {
+  let dir: string;
+  let previousCwd: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await createFixtureRepo('commit-sentinel-preset-', ['chore: bootstrap fixture']);
+    process.chdir(dir);
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('uses the conventional preset when no config file applies', async () => {
+    const strictResult = await run(['--message', 'docs: add guide']);
+    assert.equal(strictResult.exitCode, 2);
+
+    const result = await run(['--message', 'docs: add guide', '--preset', 'conventional']);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+  });
+
+  it('uses the hardened preset when no config file applies', async () => {
+    const result = await run(['--message', 'feat: add login', '--preset', 'hardened']);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /scope-required/);
+  });
+
+  const usageCases = [
+    {
+      name: 'an unknown preset',
+      args: ['--preset', 'bogus', '--message', 'feat: add login'],
+      stderr: 'Unknown preset "bogus". Available presets: strict, conventional, angular, hardened.\n',
+    },
+    {
+      name: 'the __proto__ preset name',
+      args: ['--preset', '__proto__', '--message', 'feat: add login'],
+      stderr: 'Unknown preset "__proto__". Available presets: strict, conventional, angular, hardened.\n',
+    },
+    {
+      name: 'an empty preset',
+      args: ['--preset', '', '--message', 'feat: add login'],
+      stderr: 'Option --preset requires a non-empty value.\n',
+    },
+    {
+      name: '--preset with --config',
+      args: ['--preset', 'strict', '--config', 'x', '--message', 'feat: add login'],
+      stderr: 'Cannot use both --preset and --config.\n',
+    },
+    {
+      name: '--preset bogus with --config',
+      args: ['--preset', 'bogus', '--config', 'x', '--message', 'feat: add login'],
+      stderr: 'Cannot use both --preset and --config.\n',
+    },
+    {
+      name: '--preset with --config and an invalid warning budget',
+      args: [
+        '--preset', 'strict', '--config', 'x', '--max-warnings', 'abc',
+        '--message', 'feat: add login',
+      ],
+      stderr: 'Cannot use both --preset and --config.\n',
+    },
+  ];
+
+  for (const { name, args, stderr } of usageCases) {
+    it(`exits 1 for ${name}`, async () => {
+      const result = await run(args);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, '');
+      assert.equal(result.stderr, stderr);
+    });
+  }
+});
+
+describe('CLI run() --preset with a config file', () => {
+  let dir: string;
+  let previousCwd: string;
+  let notice: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await createFixtureRepo('commit-sentinel-preset-config-', [
+      'chore: bootstrap fixture',
+      'bad message',
+      'feat: valid change',
+    ]);
+    const configPath = join(dir, 'commit-sentinel.config.ts');
+    await writeFile(configPath, `export default { extends: 'strict' };`);
+    process.chdir(dir);
+    // process.cwd() resolves symlinks, matching the CLI's derived config path.
+    notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'commit-sentinel.config.ts')}.\n`;
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function assertIgnoredPreset(args: string[], expectedNotice = notice) {
+    const baseline = await run(args);
+    const result = await run([...args, '--preset', 'hardened']);
+    assert.equal(result.exitCode, baseline.exitCode);
+    assert.equal(result.stdout, baseline.stdout);
+    assert.equal(result.stderr, expectedNotice + baseline.stderr);
+    return { baseline, result };
+  }
+
+  it('keeps a valid result unchanged apart from the note', async () => {
+    const { result } = await assertIgnoredPreset(['--message', 'feat: add login']);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, notice);
+  });
+
+  it('puts the note before an invalid report', async () => {
+    const { baseline, result } = await assertIgnoredPreset(['--message', 'bad message']);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stderr, notice + baseline.stderr);
+    assert.match(result.stderr, /Invalid commit message/);
+  });
+
+  it('prints the note once for a range', async () => {
+    const { result } = await assertIgnoredPreset(['--range', 'HEAD~1..HEAD']);
+    assert.equal(result.stderr.split('Ignored --preset').length - 1, 1);
+  });
+
+  it('keeps JSON byte-identical and parseable', async () => {
+    const { result } = await assertIgnoredPreset(['--message', 'feat: add login', '--json']);
+    assert.equal(JSON.parse(result.stdout).valid, true);
+    assert.equal(result.stderr, notice);
+  });
+
+  for (const { format, args } of [
+    { format: 'human', args: [] },
+    { format: 'JSON', args: ['--json'] },
+    { format: 'SARIF', args: ['--sarif'] },
+  ]) {
+    it(`handles an empty range in ${format} mode`, async () => {
+      const { result } = await assertIgnoredPreset(['--range', 'HEAD..HEAD', ...args]);
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, notice);
+      if (args.length > 0) JSON.parse(result.stdout);
+    });
+  }
+
+  it('hides the note with --quiet', async () => {
+    const { result } = await assertIgnoredPreset(
+      ['--message', 'feat: add login', '--quiet'],
+      '',
+    );
+    assert.equal(result.stderr, '');
+  });
+
+  it('hides the note with --quiet and --json without changing the payload', async () => {
+    const { result } = await assertIgnoredPreset(
+      ['--message', 'feat: add login', '--quiet', '--json'],
+      '',
+    );
+    assert.equal(result.stderr, '');
+    assert.equal(JSON.parse(result.stdout).valid, true);
+  });
+
+  it('does not print the note when reading a missing file fails', async () => {
+    const { baseline, result } = await assertIgnoredPreset(
+      ['--file', join(dir, 'missing.txt')],
+      '',
+    );
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result, baseline);
+    assert.equal(result.stdout, '');
+  });
+
+  it('rejects an unknown preset even when a config file exists', async () => {
+    const result = await run(['--preset', 'bogus', '--message', 'feat: add login']);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(
+      result.stderr,
+      'Unknown preset "bogus". Available presets: strict, conventional, angular, hardened.\n',
+    );
   });
 });
 

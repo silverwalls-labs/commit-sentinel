@@ -60,6 +60,11 @@ See [docs/configuration.md](./docs/configuration.md) for config resolution, seve
 | **angular** | `build`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `test` | scope-case: error@lower, subject-case: error@lower, subject-no-trailing-period: error, breaking-change: error (footer required with `!`), header-max-length: error@100, body/footer-max-line-length: error@100, max-commits: error@10 |
 | **hardened** | same as conventional | **all 22 rules at error** — subject-max: 72, no trailing period, max 5 commits per range, header/body/footer lines: 100, lowercase scope + body required, body min 20 chars, breaking-change footer required, blank line before footers, DCO sign-off + issue reference required, signed commits, agent attribution blocked |
 
+```bash
+# Use hardened when no repository config applies
+commit-sentinel --preset hardened --base main
+```
+
 > **Note:** Git's own auto-generated messages — `Merge branch '…'`, `Revert "…"`/`Reapply "…"`, and the `fixup!`/`squash!`/`amend!` autosquash family — are **ignored by default** on every preset: validation short-circuits to valid and the commit is reported as ignored. Explicit `revert: …` / `revert(scope): …` messages are still validated normally. Opt out with `defaultIgnores: false`, or add custom patterns via `ignores` — see [docs/configuration.md](./docs/configuration.md#ignoring-auto-generated-commits). When reading a message from `--file` or `--stdin`, `#` comment lines and scissors sections are stripped first, like git's own cleanup.
 
 > **Note:** Every preset enables `max-commits` at error — 10 commits per validated range (`--range`/`--base`), tightened to 5 in hardened. Tune it via `'max-commits': ['error', { max: 20 }]` or disable with `'off'`.

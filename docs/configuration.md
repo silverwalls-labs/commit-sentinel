@@ -23,7 +23,7 @@ export default defineConfig({
 3. If found, loads it via native `import()` and reads the default export
 4. Merges custom `plugins` rules into the rule registry
 5. Resolves the `extends` preset, then applies user `rules` on top
-6. If no config file is found, falls back to the `strict` preset
+6. If no config applies (including a config file with no default export), falls back to the `--preset` value, or `strict` by default
 
 In a monorepo, this means you can keep a single `commit-sentinel.config.ts` at the repo root and run commit-sentinel from any package directory (e.g. `packages/app`) — the root config is found automatically. Configs **above** the repo root are never picked up, and outside a git repository parent directories are not searched either.
 

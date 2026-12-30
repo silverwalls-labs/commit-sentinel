@@ -45,6 +45,8 @@ describe('loadConfig', () => {
     assert.ok(config.rules['format']);
     assert.ok(config.rules['type-enum']);
     assert.equal(config.rules['type-enum']!.severity, 'error');
+    assert.equal(config.rules['subject-case'], undefined);
+    assert.equal(config.configPath, undefined);
   });
 
   it('loads config file from directory', async () => {
@@ -153,6 +155,73 @@ describe('loadConfig', () => {
     // No default export → null → falls back to strict
     assert.ok(config.rules['format']);
     assert.ok(config.rules['type-enum']);
+  });
+
+  describe('fallback preset', () => {
+    const unknownPresetError =
+      'Unknown preset "bogus". Available presets: strict, conventional, angular, hardened.';
+
+    it('uses the fallback when no config file applies', async () => {
+      const config = await loadConfig(dir, undefined, 'conventional');
+      assert.equal(validate('docs: add guide', config).valid, true);
+      assert.equal(config.configPath, undefined);
+    });
+
+    it('lets a config file win over the fallback and records its path', async () => {
+      const configPath = join(dir, 'commit-sentinel.config.ts');
+      await writeFile(configPath, `export default { extends: 'strict' };`);
+
+      const config = await loadConfig(dir, undefined, 'conventional');
+      assert.equal(validate('docs: add guide', config).valid, false);
+      assert.equal(config.configPath, configPath);
+    });
+
+    it('starts a config without extends from strict, not the fallback', async () => {
+      await writeFile(
+        join(dir, 'commit-sentinel.config.ts'),
+        `export default { rules: { format: 'off' } };`,
+      );
+
+      const config = await loadConfig(dir, undefined, 'hardened');
+      assert.equal(config.rules['format'], undefined);
+      assert.equal(config.rules['scope-required'], undefined);
+      assert.deepEqual(config.rules['type-enum']!.options, {
+        allowed: ['feat', 'fix', 'chore', 'revert'],
+      });
+    });
+
+    it('uses the fallback without a configPath when the config has no default export', async () => {
+      await writeFile(join(dir, 'commit-sentinel.config.ts'), 'export const foo = 42;');
+
+      const config = await loadConfig(dir, undefined, 'conventional');
+      assert.equal(validate('docs: add guide', config).valid, true);
+      assert.equal(config.configPath, undefined);
+    });
+
+    it('throws for an unknown fallback without a config file', async () => {
+      await assert.rejects(
+        () => loadConfig(dir, undefined, 'bogus'),
+        (err: Error) => {
+          assert.equal(err.message, unknownPresetError);
+          return true;
+        },
+      );
+    });
+
+    it('throws for an unknown fallback before importing a config file', async () => {
+      await writeFile(
+        join(dir, 'commit-sentinel.config.ts'),
+        `throw new Error('config must not be imported'); export default {};`,
+      );
+
+      await assert.rejects(
+        () => loadConfig(dir, undefined, 'bogus'),
+        (err: Error) => {
+          assert.equal(err.message, unknownPresetError);
+          return true;
+        },
+      );
+    });
   });
 
   describe('plugins', () => {
@@ -967,6 +1036,7 @@ describe('loadConfig', () => {
 
       const config = await loadConfig(child, 'custom.config.ts');
       assert.deepEqual(config.rules['subject-max-length']!.options, { max: 48 });
+      assert.equal(config.configPath, join(child, 'custom.config.ts'));
     });
 
     it('missing explicit configPath still throws even when an ancestor has a config', async () => {
