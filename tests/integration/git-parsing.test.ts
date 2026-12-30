@@ -137,6 +137,8 @@ describe('joinCommitRecords', () => {
     sha,
     message: 'feat: x\n\n',
     authorEmail: 'a@b.c',
+    authorName: 'A U Thor',
+    committerEmail: 'c@b.c',
     code: 'N',
     key: '',
     output: '',
@@ -150,8 +152,20 @@ describe('joinCommitRecords', () => {
     );
     assert.equal(records[0]!.sha, SHA_A);
     assert.equal(records[0]!.message, 'feat: x\n\n');
-    assert.deepEqual(records[0]!.meta, { authorEmail: 'a@b.c', signed: true, signature: 'unchecked' });
-    assert.deepEqual(records[1]!.meta, { authorEmail: 'a@b.c', signed: true, signature: 'good' });
+    assert.deepEqual(records[0]!.meta, {
+      authorEmail: 'a@b.c',
+      signed: true,
+      signature: 'unchecked',
+      authorName: 'A U Thor',
+      committerEmail: 'c@b.c',
+    });
+    assert.deepEqual(records[1]!.meta, {
+      authorEmail: 'a@b.c',
+      signed: true,
+      signature: 'good',
+      authorName: 'A U Thor',
+      committerEmail: 'c@b.c',
+    });
   });
 
   it('maps an absent signature to none, whatever the state', () => {
@@ -159,7 +173,13 @@ describe('joinCommitRecords', () => {
       [state(SHA_A, { code: 'G', key: 'ABCD1234' })],
       new Map([[SHA_A, false]]),
     );
-    assert.deepEqual(records[0]!.meta, { authorEmail: 'a@b.c', signed: false, signature: 'none' });
+    assert.deepEqual(records[0]!.meta, {
+      authorEmail: 'a@b.c',
+      signed: false,
+      signature: 'none',
+      authorName: 'A U Thor',
+      committerEmail: 'c@b.c',
+    });
   });
 
   it('throws when a sha is missing from the headers', () => {

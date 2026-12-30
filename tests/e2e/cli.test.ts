@@ -734,6 +734,106 @@ describe('CLI e2e max-commits range rule', () => {
   });
 });
 
+describe('CLI e2e identity rules', () => {
+  let dir: string;
+  let previousCwd: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await createFixtureRepo('commit-sentinel-e2e-identity-', ['chore: bootstrap fixture']);
+    // Author name `root`, a committer email outside the company domain and a
+    // malformed Co-authored-by line. The environment variables take
+    // precedence over the `-c` identity of the fixture helpers.
+    await execFileAsync(
+      'git',
+      ['commit', '--allow-empty', '-m', 'feat: bad identity\n\nCo-authored-by: Jane Doe'],
+      {
+        cwd: dir,
+        env: {
+          ...gitEnv,
+          GIT_AUTHOR_NAME: 'root',
+          GIT_AUTHOR_EMAIL: 'ada@company.com',
+          GIT_COMMITTER_NAME: 'Ada Lovelace',
+          GIT_COMMITTER_EMAIL: 'root@example.com',
+        },
+      },
+    );
+    await writeFile(
+      join(dir, 'identity.config.ts'),
+      `export default {
+        extends: 'strict',
+        rules: {
+          'author-name': ['error', { pattern: '^\\\\S+ \\\\S+$' }],
+          'committer-email': ['error', { pattern: '@company\\\\.com$' }],
+          'co-authored-by': 'error',
+        },
+      };\n`,
+    );
+    process.chdir(dir);
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('--commit HEAD exits 2 and names all three rules', async () => {
+    const result = await runCli(['--commit', 'HEAD', '--config', 'identity.config.ts']);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /\[author-name\]/);
+    assert.match(result.stderr, /\[committer-email\]/);
+    assert.match(result.stderr, /\[co-authored-by\]/);
+  });
+
+  it('--range exits 2 and names all three rules', async () => {
+    const result = await runCli(['--range', 'HEAD~1..HEAD', '--config', 'identity.config.ts']);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /\[author-name\]/);
+    assert.match(result.stderr, /\[committer-email\]/);
+    assert.match(result.stderr, /\[co-authored-by\]/);
+  });
+
+  it('a correct commit exits 0', async () => {
+    await execFileAsync(
+      'git',
+      [
+        'commit', '--allow-empty', '-m',
+        'feat: good identity\n\nCo-authored-by: Jane Doe <jane@example.com>',
+      ],
+      {
+        cwd: dir,
+        env: {
+          ...gitEnv,
+          GIT_AUTHOR_NAME: 'Ada Lovelace',
+          GIT_AUTHOR_EMAIL: 'ada@company.com',
+          GIT_COMMITTER_NAME: 'Bob Builder',
+          GIT_COMMITTER_EMAIL: 'bob@company.com',
+        },
+      },
+    );
+    const result = await runCli(['--commit', 'HEAD', '--config', 'identity.config.ts']);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+  });
+
+  it('--message skips the git rules with the notice and still checks co-authored-by', async () => {
+    const result = await runCli([
+      '--message', 'feat: bad identity\n\nCo-authored-by: Jane Doe',
+      '--config', 'identity.config.ts',
+    ]);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, '');
+    assert.match(
+      result.stderr,
+      /Skipped git-metadata rules \(not available\): author-name, committer-email/,
+    );
+    assert.match(result.stderr, /\[co-authored-by\]/);
+    assert.match(result.stderr, /Co-authored-by "Jane Doe" must have the form "Name <email>"/);
+  });
+});
+
 describe('CLI e2e --preset', () => {
   let dir: string;
   let previousCwd: string;

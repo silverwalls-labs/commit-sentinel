@@ -17,12 +17,15 @@ import { footerMaxLineLengthRule } from './footer-max-line-length.ts';
 import { breakingChangeRule } from './breaking-change.ts';
 import { referencesRequiredRule } from './references-required.ts';
 import { authorEmailRule } from './author-email.ts';
+import { authorNameRule } from './author-name.ts';
+import { committerEmailRule } from './committer-email.ts';
 import { signedRule } from './signed.ts';
 import { signedOffByRule } from './signed-off-by.ts';
+import { coAuthoredByRule } from './co-authored-by.ts';
 import { agentAttributionRule } from './agent-attribution.ts';
 import { maxCommitsRule } from './max-commits.ts';
 
-/** All 22 built-in rules, keyed by name. */
+/** All 25 built-in rules, keyed by name. */
 export const builtinRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
   ['format', formatRule],
   ['type-enum', typeEnumRule],
@@ -42,8 +45,11 @@ export const builtinRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
   ['breaking-change', breakingChangeRule],
   ['references-required', referencesRequiredRule],
   ['author-email', authorEmailRule],
+  ['author-name', authorNameRule],
+  ['committer-email', committerEmailRule],
   ['signed', signedRule],
   ['signed-off-by', signedOffByRule],
+  ['co-authored-by', coAuthoredByRule],
   ['agent-attribution', agentAttributionRule],
   ['max-commits', maxCommitsRule],
 ]);

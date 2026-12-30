@@ -1,6 +1,5 @@
 import { defineRule } from './define-rule.ts';
-
-const SIGN_OFF_RE = /^[^<>\r\n]+ <[^\s<>]+@[^\s<>]+>$/;
+import { isNameAndEmail } from './identity.ts';
 
 export const signedOffByRule = defineRule({
   meta: {
@@ -27,7 +26,7 @@ export const signedOffByRule = defineRule({
 
     const problems: { message: string; suggestion?: string }[] = [];
     for (const footer of signOffs) {
-      if (!SIGN_OFF_RE.test(footer.value.trim())) {
+      if (!isNameAndEmail(footer.value.trim())) {
         problems.push({
           message: 'Signed-off-by footer must have the form "Name <email>".',
           suggestion: 'Example: Signed-off-by: Ada Lovelace <ada@example.com>',

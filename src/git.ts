@@ -62,6 +62,17 @@ export interface GitMeta {
    * to `signed`.
    */
   signature?: SignatureStatus;
+  /**
+   * The author name (`git log --format=%an`). Optional for the same reason
+   * as `signature`: hand-built metadata may omit it, and rules then have
+   * nothing to check.
+   */
+  authorName?: string;
+  /**
+   * The committer email address (`git log --format=%ce`). Optional for the
+   * same reason as `signature`.
+   */
+  committerEmail?: string;
 }
 
 /**
@@ -158,40 +169,48 @@ export async function readCommitMessage(ref = 'HEAD'): Promise<string> {
   return stdout;
 }
 
-// State format for one commit: sha, author email, %G? code, %GK signer key
-// and the %GG verifier output — %GG last because it spans several lines.
-const SINGLE_FORMAT = '%H%n%ae%n%G?%n%GK%n%GG';
+// State format for one commit: sha, author email, author name, committer
+// email, %G? code, %GK signer key and the %GG verifier output — %GG last
+// because it spans several lines.
+const SINGLE_FORMAT = '%H%n%ae%n%an%n%ce%n%G?%n%GK%n%GG';
 
 // State format for a range: same fields between two NUL delimiters, then the
 // raw message. NUL-split output alternates head and message.
-const RANGE_FORMAT = '%x00%H%n%ae%n%G?%n%GK%n%GG%x00%B';
+const RANGE_FORMAT = '%x00%H%n%ae%n%an%n%ce%n%G?%n%GK%n%GG%x00%B';
 
 /**
- * Parse the state output of one commit (`git log -1 --format=%H%n%ae%n%G?%n%GK%n%GG`)
+ * Parse the state output of one commit
+ * (`git log -1 --format=%H%n%ae%n%an%n%ce%n%G?%n%GK%n%GG`)
  * into a {@link GitMeta}, given whether its header carries a signature.
  *
  * Lenient like the message parser: missing lines read as empty strings, so a
  * present signature with no verifier code is `unchecked`.
  *
  * @param present - Whether the commit's own header carries a signature.
- * @param stdout - The raw `git log` output (sha, author email, code, key, verifier output).
+ * @param stdout - The raw `git log` output (sha, author email, author name,
+ *   committer email, code, key, verifier output).
  * @returns The parsed {@link GitMeta}.
  */
 export function parseGitMeta(present: boolean, stdout: string): GitMeta {
   const lines = stdout.split('\n');
   const authorEmail = lines[1] ?? '';
-  const code = (lines[2] ?? '').trim();
-  const key = (lines[3] ?? '').trim();
-  const output = lines.slice(4).join('\n');
+  const authorName = lines[2] ?? '';
+  const committerEmail = lines[3] ?? '';
+  const code = (lines[4] ?? '').trim();
+  const key = (lines[5] ?? '').trim();
+  const output = lines.slice(6).join('\n');
   return {
     authorEmail,
     signed: present,
     signature: signatureStatus(present, code, key, output),
+    authorName,
+    committerEmail,
   };
 }
 
 /**
- * Read git metadata (author email, signing status) for a commit.
+ * Read git metadata (author name and email, committer email, signing status)
+ * for a commit.
  *
  * Signature **presence** comes from the commit's own header
  * (`git rev-list --header`), so a signature is detected whatever tools or
@@ -275,6 +294,10 @@ export interface CommitState {
   message: string;
   /** The author email address (`%ae`). */
   authorEmail: string;
+  /** The author name (`%an`). */
+  authorName: string;
+  /** The committer email address (`%ce`). */
+  committerEmail: string;
   /** The `%G?` verifier code. */
   code: string;
   /** The `%GK` signer key ID. */
@@ -283,13 +306,16 @@ export interface CommitState {
   output: string;
 }
 
-// Each head is sha, author email, %G? code, %GK key and the %GG verifier
-// output on their own lines — %GG last because it spans several lines.
+// Each head is sha, author email, author name, committer email, %G? code,
+// %GK key and the %GG verifier output on their own lines — %GG last because
+// it spans several lines.
 // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-const RECORD_HEAD = new RegExp(`^(${SHA_SOURCE})\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([\\s\\S]*)$`);
+const RECORD_HEAD = new RegExp(
+  `^(${SHA_SOURCE})\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([\\s\\S]*)$`,
+);
 
 /**
- * Parse raw `git log --format=%x00%H%n%ae%n%G?%n%GK%n%GG%x00%B` output into
+ * Parse raw `git log --format=%x00%H%n%ae%n%an%n%ce%n%G?%n%GK%n%GG%x00%B` output into
  * per-commit state — it knows nothing about signature presence (see
  * {@link joinCommitRecords}).
  *
@@ -320,9 +346,11 @@ export function parseCommitRecords(stdout: string): CommitState[] {
     records.push({
       sha: head[1]!,
       authorEmail: head[2]!,
-      code: head[3]!.trim(),
-      key: head[4]!.trim(),
-      output: head[5]!,
+      authorName: head[3]!,
+      committerEmail: head[4]!,
+      code: head[5]!.trim(),
+      key: head[6]!.trim(),
+      output: head[7]!,
       message: parts[i + 1]!,
     });
   }
@@ -365,6 +393,8 @@ export function joinCommitRecords(
         authorEmail: record.authorEmail,
         signed: present,
         signature: signatureStatus(present, record.code, record.key, record.output),
+        authorName: record.authorName,
+        committerEmail: record.committerEmail,
       },
     };
   });
