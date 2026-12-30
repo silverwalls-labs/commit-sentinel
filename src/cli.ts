@@ -11,11 +11,16 @@ import { detectColor, formatTooManyWarnings, humanFormatter } from './formatters
 import { jsonFormatter } from './formatters/json.ts';
 import { sarifFormatter } from './formatters/sarif.ts';
 import type { Formatter, FormatOptions } from './formatters/types.ts';
+import { createConfigFile } from './init.ts';
 import { VERSION } from './version.ts';
 
 const HELP = `Usage: commit-sentinel [options]
+       commit-sentinel init [--preset <name>]
 
 Validate git commit messages.
+
+Commands:
+  init                       Create a commit-sentinel.config.ts in the current directory
 
 Options:
   -m, --message <message>    Validate a commit message string
@@ -25,7 +30,7 @@ Options:
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
       --config <path>        Path to config file (default: nearest commit-sentinel.config.ts, searching upward)
-      --preset <name>        Preset to use when no config file is found: strict (default), conventional, angular, hardened
+      --preset <name>        Preset for init, or when no config file is found: strict (default), conventional, angular, hardened
       --json                 Output results as JSON
       --sarif                Output results as SARIF 2.1.0
       --max-warnings <n>     Fail with exit 2 when more than <n> warnings are found
@@ -40,6 +45,7 @@ Examples:
   commit-sentinel --range main..HEAD
   commit-sentinel --base main
   commit-sentinel --preset hardened --base main
+  commit-sentinel init --preset conventional
 `;
 
 
@@ -50,6 +56,7 @@ export interface RunResult {
 }
 
 export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
+  if (argv[0] === 'init') return runInit(argv.slice(1));
   let parsed: ReturnType<typeof parseArgs>;
   try {
     parsed = parseArgs({
@@ -196,6 +203,54 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
       { maxWarnings, quiet: values.quiet },
     );
     return { ...result, stderr: notice + result.stderr };
+  } catch (err) {
+    return {
+      exitCode: 1,
+      stdout: '',
+      stderr: `${(err as Error).message}\n`,
+    };
+  }
+}
+
+/**
+ * `commit-sentinel init [--preset <name>]` — write a starter config in the
+ * current directory. Reached only when `init` is the first argument; every
+ * other invocation validates commits exactly as before.
+ */
+async function runInit(argv: ReadonlyArray<string>): Promise<RunResult> {
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args: [...argv],
+      options: {
+        preset: { type: 'string' },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+      strict: true,
+      allowPositionals: false,
+    });
+  } catch (err) {
+    return {
+      exitCode: 1,
+      stdout: '',
+      stderr: `${(err as Error).message}\n${HELP}`,
+    };
+  }
+
+  const values = parsed.values as { preset?: string; help: boolean };
+
+  if (values.help) return { exitCode: 0, stdout: HELP, stderr: '' };
+  if (values.preset === '') {
+    return { exitCode: 1, stdout: '', stderr: 'Option --preset requires a non-empty value.\n' };
+  }
+
+  try {
+    const path = await createConfigFile(process.cwd(), values.preset);
+    return {
+      exitCode: 0,
+      stdout: `✔ Created ${path} using the ${values.preset ?? 'strict'} preset.\n`,
+      stderr: '',
+    };
   } catch (err) {
     return {
       exitCode: 1,

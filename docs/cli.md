@@ -2,6 +2,12 @@
 
 ```
 Usage: commit-sentinel [options]
+       commit-sentinel init [--preset <name>]
+
+Validate git commit messages.
+
+Commands:
+  init                       Create a commit-sentinel.config.ts in the current directory
 
 Options:
   -m, --message <message>    Validate a commit message string
@@ -11,14 +17,34 @@ Options:
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
       --config <path>        Path to config file (default: nearest commit-sentinel.config.ts, searching upward)
-      --preset <name>        Preset to use when no config file is found: strict (default), conventional, angular, hardened
+      --preset <name>        Preset for init, or when no config file is found: strict (default), conventional, angular, hardened
       --json                 Output results as JSON
       --sarif                Output results as SARIF 2.1.0
       --max-warnings <n>     Fail with exit 2 when more than <n> warnings are found
       --quiet                Suppress all non-error output (human format only)
   -h, --help                 Show help
   -v, --version              Show version number
+
+Examples:
+  commit-sentinel --message "feat: add login"
+  commit-sentinel --file .git/COMMIT_EDITMSG
+  commit-sentinel --commit HEAD
+  commit-sentinel --range main..HEAD
+  commit-sentinel --base main
+  commit-sentinel --preset hardened --base main
+  commit-sentinel init --preset conventional
 ```
+
+## Init (`commit-sentinel init`)
+
+`commit-sentinel init [--preset <name>]` writes a starter `commit-sentinel.config.ts` in the current directory. `init` must be the first argument; every other invocation validates commits exactly as before.
+
+- **Preset:** defaults to `strict` — the same preset used when no config file applies, so running `init` alone never changes which commits pass. `--preset <name>` picks another built-in preset (`strict`, `conventional`, `angular`, `hardened`); an unknown name is an error listing the known names.
+- **Form:** the written file uses `export default` when the nearest `package.json` (walking upward) has `"type": "module"` or there is no `package.json` at all, and `module.exports =` otherwise — so Node can always load it. See [Which form to use](./configuration.md#which-form-to-use).
+- **Never overwrites:** if a config file already applies to the current directory (the same upward lookup validation uses), `init` stops, names that file, and writes nothing. An entry of any kind at the target path (file, directory, dangling symlink) also fails. There is no `--force`.
+- **Not interactive:** no hook installation, no install step, and no options other than `--preset` and `--help`.
+
+Exit codes: `0` on success — stdout carries `✔ Created <path> using the <name> preset.`, stderr is empty. `1` on any error — unknown preset, an existing config, an unreadable `package.json`, an unwritable location — with the message on stderr and stdout empty. `init --help` prints the full help and exits `0`.
 
 ## Examples
 

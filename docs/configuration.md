@@ -1,6 +1,12 @@
 # Configuration
 
-Create a `commit-sentinel.config.ts` file in your project root:
+Create a starter `commit-sentinel.config.ts` in your project root:
+
+```bash
+npx @silverwalls-labs/commit-sentinel init
+```
+
+Or write the config yourself — the example below needs the package installed as a dev dependency and `"type": "module"` (see [Which form to use](#which-form-to-use) for the other forms):
 
 ```typescript
 import { defineConfig } from '@silverwalls-labs/commit-sentinel';
@@ -15,6 +21,36 @@ export default defineConfig({
   },
 });
 ```
+
+## Which form to use
+
+Node loads the config with its native TypeScript support, so the file's module form must match the project. Three forms work:
+
+**`defineConfig`** — when the package is installed in the project (as a dev dependency) and the nearest `package.json` has `"type": "module"` (without a `type` field it still loads, but Node prints a `MODULE_TYPELESS_PACKAGE_JSON` warning on every run):
+
+```typescript
+import { defineConfig } from '@silverwalls-labs/commit-sentinel';
+
+export default defineConfig({ extends: 'conventional' });
+```
+
+**`export default … satisfies UserConfig`** — when the nearest `package.json` has `"type": "module"`, or there is no `package.json` at all:
+
+```typescript
+import type { UserConfig } from '@silverwalls-labs/commit-sentinel';
+
+export default { extends: 'conventional' } satisfies UserConfig;
+```
+
+**`module.exports = … satisfies UserConfig`** — for any other `package.json`: `"type": "commonjs"`, which is what `npm init` writes now, or no `type` field:
+
+```typescript
+import type { UserConfig } from '@silverwalls-labs/commit-sentinel';
+
+module.exports = { extends: 'conventional' } satisfies UserConfig;
+```
+
+`commit-sentinel init` picks between the last two by walking up to the nearest `package.json`. Both work without the package installed — type stripping erases `import type` and `satisfies`, so the package is never imported at run time, while editors still type-check the file when the package is installed. In the third form, editors need `@types/node` to know the `module` global.
 
 ## How config resolution works
 
