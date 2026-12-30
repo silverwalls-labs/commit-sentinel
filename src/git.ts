@@ -4,6 +4,22 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 /**
+ * Header and state outputs carry full raw commits and verifier output, which
+ * is far larger than the messages alone (about 1 KB per signature).
+ */
+const MAX_BUFFER = 64 * 1024 * 1024;
+
+/**
+ * Hex sha source shared by the record parsers so they cannot drift apart:
+ * 40 characters in a sha1 repository, 64 in a sha256 one.
+ */
+const SHA_SOURCE = '[0-9a-f]{40}|[0-9a-f]{64}';
+
+// One `git rev-list --header` record: the bare sha, then the raw commit.
+// nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+const HEADER_RECORD = new RegExp(`^(${SHA_SOURCE})\\n([\\s\\S]*)$`);
+
+/**
  * Reject option-shaped refs to prevent Git argument injection (F10).
  * Refs starting with `-` could be interpreted as Git options.
  */
@@ -13,12 +29,111 @@ function assertSafeRef(ref: string): void {
   }
 }
 
+/**
+ * Verification state of a commit signature.
+ *
+ * - `'none'` — the commit carries no signature.
+ * - `'good'` — the signature was checked and is valid (`%G?` = `G`).
+ * - `'bad'` — the signature was checked and does not match the commit.
+ * - `'untrusted'` — the signature is genuine but the key is not trusted.
+ * - `'expired'` — the signature or its key has expired.
+ * - `'revoked'` — the key has been revoked.
+ * - `'unchecked'` — a signature is present but could not be checked (missing
+ *   key or tool, or no verification attempted).
+ */
+export type SignatureStatus =
+  | 'none'
+  | 'good'
+  | 'bad'
+  | 'untrusted'
+  | 'expired'
+  | 'revoked'
+  | 'unchecked';
+
 /** Metadata about a git commit that is not part of the commit message itself. */
 export interface GitMeta {
   /** The author email address (`git log --format=%ae`). */
   authorEmail: string;
-  /** `true` when the commit carries a cryptographic signature (GPG or SSH). */
+  /** `true` when the commit's own header carries a signature (GPG or SSH). */
   signed: boolean;
+  /**
+   * Verification state of the signature. Optional because plugin authors
+   * build `{ authorEmail, signed }` literals by hand; rules then fall back
+   * to `signed`.
+   */
+  signature?: SignatureStatus;
+}
+
+/**
+ * Map a signature's presence and verifier state to a {@link SignatureStatus}.
+ *
+ * `B` (bad) is only really bad when the verifier could name the problem: GPG
+ * fills in the signer key (`%GK`), ssh-keygen reports `incorrect signature`
+ * in its output (`%GG`). A bare `B` with neither means the verifier itself
+ * could not run (e.g. a missing `ssh-keygen`), so the signature is unchecked.
+ *
+ * @param present - Whether the commit's own header carries a signature.
+ * @param code - The `%G?` verifier code (`G`, `B`, `U`, `X`, `Y`, `R`, `E`, `N`).
+ * @param key - The `%GK` signer key ID.
+ * @param output - The `%GG` verifier output.
+ * @returns The mapped {@link SignatureStatus}.
+ */
+export function signatureStatus(
+  present: boolean,
+  code: string,
+  key: string,
+  output: string,
+): SignatureStatus {
+  if (!present) return 'none';
+  switch (code) {
+    case 'G':
+      return 'good';
+    case 'U':
+      return 'untrusted';
+    case 'X':
+    case 'Y':
+      return 'expired';
+    case 'R':
+      return 'revoked';
+    case 'B':
+      return key.length > 0 || output.includes('incorrect signature') ? 'bad' : 'unchecked';
+    default:
+      // `E` (cannot check), `N` (not verified) and unknown codes.
+      return 'unchecked';
+  }
+}
+
+/**
+ * Parse `git rev-list --header` output into a map of commit sha → signature
+ * presence.
+ *
+ * Each record is the bare sha on the first line, then the raw commit, ended
+ * by a NUL byte. Only the part before the first blank line is searched for a
+ * `gpgsig`/`gpgsig-sha256` header line: message lines are indented there, and
+ * a merged tag's signature sits in space-prefixed `mergetag` lines, so
+ * neither can be mistaken for the commit's own header. Presence read this way
+ * is independent of the tools or keys installed where git runs.
+ *
+ * @param stdout - The raw `git rev-list --header` output (may be empty).
+ * @returns A map from full sha to whether the commit carries a signature.
+ * @throws When a record is malformed.
+ */
+export function parseSignatureHeaders(stdout: string): Map<string, boolean> {
+  const headers = new Map<string, boolean>();
+  const records = stdout.split('\u0000');
+  // Every record ends with a NUL, so the split leaves a trailing empty item.
+  if (records.pop() !== '') {
+    throw new Error('Unexpected git rev-list output: records must end with a NUL delimiter.');
+  }
+  for (const record of records) {
+    const match = HEADER_RECORD.exec(record);
+    if (match === null) {
+      throw new Error('Unexpected git rev-list output: malformed commit record.');
+    }
+    const headerPart = match[2]!.split('\n\n')[0]!;
+    headers.set(match[1]!, /^gpgsig(?:-sha256)? /m.test(headerPart));
+  }
+  return headers;
 }
 
 /**
@@ -43,31 +158,46 @@ export async function readCommitMessage(ref = 'HEAD'): Promise<string> {
   return stdout;
 }
 
+// State format for one commit: sha, author email, %G? code, %GK signer key
+// and the %GG verifier output — %GG last because it spans several lines.
+const SINGLE_FORMAT = '%H%n%ae%n%G?%n%GK%n%GG';
+
+// State format for a range: same fields between two NUL delimiters, then the
+// raw message. NUL-split output alternates head and message.
+const RANGE_FORMAT = '%x00%H%n%ae%n%G?%n%GK%n%GG%x00%B';
+
 /**
- * Parse raw `git log -1 --format=%ae%n%GK` output into a {@link GitMeta}.
+ * Parse the state output of one commit (`git log -1 --format=%H%n%ae%n%G?%n%GK%n%GG`)
+ * into a {@link GitMeta}, given whether its header carries a signature.
  *
- * Fields are split before trimming so that an empty author email is preserved
- * as an empty string instead of being shifted by a leading newline.
+ * Lenient like the message parser: missing lines read as empty strings, so a
+ * present signature with no verifier code is `unchecked`.
  *
- * @param stdout - The raw `git log` output (author email line, then signer key ID).
+ * @param present - Whether the commit's own header carries a signature.
+ * @param stdout - The raw `git log` output (sha, author email, code, key, verifier output).
  * @returns The parsed {@link GitMeta}.
  */
-export function parseGitMeta(stdout: string): GitMeta {
+export function parseGitMeta(present: boolean, stdout: string): GitMeta {
   const lines = stdout.split('\n');
-  const authorEmail = lines[0];
-  // %GK returns the signer key ID — non-empty when a signature is present,
-  // regardless of whether the key can be verified locally.
-  const sigKey = (lines[1] ?? '').trim();
-  const signed = sigKey.length > 0;
-
-  return { authorEmail, signed };
+  const authorEmail = lines[1] ?? '';
+  const code = (lines[2] ?? '').trim();
+  const key = (lines[3] ?? '').trim();
+  const output = lines.slice(4).join('\n');
+  return {
+    authorEmail,
+    signed: present,
+    signature: signatureStatus(present, code, key, output),
+  };
 }
 
 /**
  * Read git metadata (author email, signing status) for a commit.
  *
- * Signing is a **presence check only** — a non-empty signer key ID (`%GK`)
- * indicates a signature exists, regardless of local verifier configuration.
+ * Signature **presence** comes from the commit's own header
+ * (`git rev-list --header`), so a signature is detected whatever tools or
+ * keys are installed; the verification **state** comes from `git log`
+ * (`%G?`, `%GK`, `%GG`). The sha is taken from the header output and passed
+ * to `git log`, so a branch that moves in between cannot mix two commits.
  *
  * Uses `git log -1` which naturally dereferences annotated tags to their
  * target commit, avoiding the `git show` pitfall of including tag metadata.
@@ -78,14 +208,22 @@ export function parseGitMeta(stdout: string): GitMeta {
  */
 export async function readGitMeta(ref = 'HEAD'): Promise<GitMeta> {
   assertSafeRef(ref);
-  // --no-show-signature: a user-level `log.showsignature=true` would prepend
-  // signature-verification text to stdout, shifting the parsed fields.
+  const { stdout: headerOutput } = await execFileAsync(
+    'git',
+    ['rev-list', '--header', '--max-count=1', ref, '--'],
+    { maxBuffer: MAX_BUFFER },
+  );
+  const headers = parseSignatureHeaders(headerOutput);
+  const sha = headers.keys().next().value!;
+  // -1: without it, %GG would also hold the verifier output of every
+  // ancestor. --no-show-signature: a user-level `log.showsignature=true`
+  // would prepend signature-verification text to stdout, shifting the fields.
   const { stdout } = await execFileAsync(
     'git',
-    ['log', '-1', '--no-show-signature', '--format=%ae%n%GK', ref, '--'],
-    { maxBuffer: 1024 * 1024 },
+    ['log', '-1', '--no-show-signature', `--format=${SINGLE_FORMAT}`, sha, '--'],
+    { maxBuffer: MAX_BUFFER },
   );
-  return parseGitMeta(stdout);
+  return parseGitMeta(headers.get(sha)!, stdout);
 }
 
 /**
@@ -108,7 +246,7 @@ export async function readGitMetaOrNull(ref = 'HEAD'): Promise<GitMeta | null> {
  * List commit SHAs in a git range, oldest first.
  *
  * @param range - A git revision range (e.g. `"main..HEAD"`).
- * @returns An array of full 40-character SHA strings.
+ * @returns An array of full commit SHA strings (40 hex characters for sha1, 64 for sha256).
  * @throws When the range is invalid or `git` is not available.
  */
 export async function listCommitsInRange(range: string): Promise<string[]> {
@@ -121,7 +259,7 @@ export async function listCommitsInRange(range: string): Promise<string[]> {
 
 /** One commit read from a range: identity, raw message, and git metadata. */
 export interface CommitRecord {
-  /** Full 40-character commit SHA. */
+  /** Full commit SHA — 40 hex characters (sha1) or 64 (sha256). */
   sha: string;
   /** The raw commit message — byte-identical to {@link readCommitMessage} output. */
   message: string;
@@ -129,44 +267,117 @@ export interface CommitRecord {
   meta: GitMeta;
 }
 
-// Each record is `\0` + sha, author email, and signer key ID on their own
-// lines, followed by the raw message (`%B` plus the tformat terminator).
-const RECORD_HEAD = /^([0-9a-f]{40})\n(.*)\n(.*)\n/;
+/** One commit's state output from a range, before signature presence is joined in. */
+export interface CommitState {
+  /** Full commit SHA — 40 hex characters (sha1) or 64 (sha256). */
+  sha: string;
+  /** The raw commit message — byte-identical to {@link readCommitMessage} output. */
+  message: string;
+  /** The author email address (`%ae`). */
+  authorEmail: string;
+  /** The `%G?` verifier code. */
+  code: string;
+  /** The `%GK` signer key ID. */
+  key: string;
+  /** The `%GG` verifier output. */
+  output: string;
+}
+
+// Each head is sha, author email, %G? code, %GK key and the %GG verifier
+// output on their own lines — %GG last because it spans several lines.
+// nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+const RECORD_HEAD = new RegExp(`^(${SHA_SOURCE})\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([\\s\\S]*)$`);
 
 /**
- * Parse raw `git log --format=%x00%H%n%ae%n%GK%n%B` output into
- * {@link CommitRecord}s.
+ * Parse raw `git log --format=%x00%H%n%ae%n%G?%n%GK%n%GG%x00%B` output into
+ * per-commit state — it knows nothing about signature presence (see
+ * {@link joinCommitRecords}).
  *
  * Git refuses NUL bytes in commit messages, so `\0` is a safe record
  * delimiter; hand-crafted objects that violate that invariant fail loudly
- * here instead of being misparsed.
+ * here instead of being misparsed. After the leading empty item, the
+ * NUL-split output alternates head and message.
  *
  * @param stdout - The raw `git log` output for a range (may be empty).
- * @returns The parsed records, in the order git emitted them.
+ * @returns The parsed state items, in the order git emitted them.
  * @throws When the output does not match the expected record format.
  */
-export function parseCommitRecords(stdout: string): CommitRecord[] {
+export function parseCommitRecords(stdout: string): CommitState[] {
   if (stdout === '') return [];
-  const records = stdout.split('\u0000');
-  if (records.shift() !== '') {
+  const parts = stdout.split('\u0000');
+  if (parts.shift() !== '') {
     throw new Error('Unexpected git log output: records must start with a NUL delimiter.');
   }
-  return records.map((record) => {
-    const head = RECORD_HEAD.exec(record);
+  if (parts.length % 2 !== 0) {
+    throw new Error('Unexpected git log output: malformed commit record.');
+  }
+  const records: CommitState[] = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    const head = RECORD_HEAD.exec(parts[i]!);
     if (head === null) {
       throw new Error('Unexpected git log output: malformed commit record.');
     }
-    return {
+    records.push({
       sha: head[1]!,
-      message: record.slice(head[0].length),
-      meta: { authorEmail: head[2]!, signed: head[3]!.trim().length > 0 },
+      authorEmail: head[2]!,
+      code: head[3]!.trim(),
+      key: head[4]!.trim(),
+      output: head[5]!,
+      message: parts[i + 1]!,
+    });
+  }
+  return records;
+}
+
+/**
+ * Join per-commit state with signature presence by sha, producing
+ * {@link CommitRecord}s with `signed` and `signature` set.
+ *
+ * @param records - The state items from {@link parseCommitRecords}.
+ * @param headers - The presence map from {@link parseSignatureHeaders}.
+ * @returns One {@link CommitRecord} per state item, in order.
+ * @throws When a sha appears in only one of the two outputs — the range
+ *   changed while it was read, and no commit may be treated as unsigned.
+ */
+export function joinCommitRecords(
+  records: CommitState[],
+  headers: Map<string, boolean>,
+): CommitRecord[] {
+  const shas = new Set(records.map((record) => record.sha));
+  for (const sha of headers.keys()) {
+    if (!shas.has(sha)) {
+      throw new Error(
+        `Git range changed while it was read: commit ${sha} has a header record but no state record.`,
+      );
+    }
+  }
+  return records.map((record) => {
+    const present = headers.get(record.sha);
+    if (present === undefined) {
+      throw new Error(
+        `Git range changed while it was read: commit ${record.sha} has a state record but no header record.`,
+      );
+    }
+    return {
+      sha: record.sha,
+      message: record.message,
+      meta: {
+        authorEmail: record.authorEmail,
+        signed: present,
+        signature: signatureStatus(present, record.code, record.key, record.output),
+      },
     };
   });
 }
 
 /**
- * Read every commit in a git range (oldest first, merges excluded) in a
- * single `git log` invocation — sha, raw message, and metadata per commit.
+ * Read every commit in a git range (oldest first, merges excluded) — sha, raw
+ * message, and metadata per commit.
+ *
+ * Two commands run in parallel and are joined by sha: `git rev-list --header`
+ * for signature presence (from each commit's own header) and `git log` for
+ * the message and verification state. A sha present in only one output means
+ * the range changed while it was read and throws.
  *
  * Equivalent to {@link listCommitsInRange} plus per-sha
  * {@link readCommitMessage} / {@link readGitMetaOrNull}, without the 2N
@@ -174,15 +385,25 @@ export function parseCommitRecords(stdout: string): CommitRecord[] {
  *
  * @param range - A git revision range (e.g. `"main..HEAD"`).
  * @returns One {@link CommitRecord} per non-merge commit; `[]` for an empty range.
- * @throws When the range is invalid or `git` is not available.
+ * @throws When the range is invalid, `git` is not available, or the range
+ *   changed while it was read.
  */
 export async function readCommitsInRange(range: string): Promise<CommitRecord[]> {
   assertSafeRef(range);
-  const { stdout } = await execFileAsync(
-    'git',
-    ['log', '--reverse', '--no-merges', '--no-show-signature',
-      '--format=%x00%H%n%ae%n%GK%n%B', range, '--'],
-    { maxBuffer: 10 * 1024 * 1024 },
+  const [headerResult, stateResult] = await Promise.all([
+    execFileAsync(
+      'git',
+      ['rev-list', '--header', '--reverse', '--no-merges', range, '--'],
+      { maxBuffer: MAX_BUFFER },
+    ),
+    execFileAsync(
+      'git',
+      ['log', '--reverse', '--no-merges', '--no-show-signature', `--format=${RANGE_FORMAT}`, range, '--'],
+      { maxBuffer: MAX_BUFFER },
+    ),
+  ]);
+  return joinCommitRecords(
+    parseCommitRecords(stateResult.stdout),
+    parseSignatureHeaders(headerResult.stdout),
   );
-  return parseCommitRecords(stdout);
 }

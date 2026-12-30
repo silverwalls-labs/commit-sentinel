@@ -9,10 +9,16 @@ export interface SpawnResult {
   stderr: string;
 }
 
-export function runNode(script: string, args: string[], input?: string): Promise<SpawnResult> {
+export function runNode(
+  script: string,
+  args: string[],
+  input?: string,
+  env?: Record<string, string>,
+): Promise<SpawnResult> {
   return new Promise((resolveSpawn, reject) => {
     const child = spawn(process.execPath, [script, ...args], {
       stdio: ['pipe', 'pipe', 'pipe'],
+      env,
     });
     let stdout = '';
     let stderr = '';
@@ -28,6 +34,10 @@ export function runNode(script: string, args: string[], input?: string): Promise
   });
 }
 
-export function runCli(args: string[], input?: string): Promise<SpawnResult> {
-  return runNode(BIN, args, input);
+export function runCli(
+  args: string[],
+  input?: string,
+  env?: Record<string, string>,
+): Promise<SpawnResult> {
+  return runNode(BIN, args, input, env);
 }

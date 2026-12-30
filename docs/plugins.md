@@ -124,7 +124,8 @@ The parser is lenient and never throws — malformed input yields `null` fields,
 | Field | Type | Description |
 |-------|------|-------------|
 | `authorEmail` | `string` | From `git log --format=%ae` |
-| `signed` | `boolean` | Signature **presence** (GPG or SSH) — validity is not verified |
+| `signed` | `boolean` | Signature **presence** in the commit's own header (GPG or SSH) |
+| `signature` | `SignatureStatus?` | Verification state: `'none'`, `'good'`, `'bad'`, `'untrusted'`, `'expired'`, `'revoked'` or `'unchecked'` — absent on hand-built metadata, where rules fall back to `signed` |
 
 ## Typed options
 

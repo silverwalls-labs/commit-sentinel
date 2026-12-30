@@ -211,7 +211,7 @@ async function validateRange(
   formatter: Formatter,
   opts: { maxWarnings: number; quiet: boolean },
 ): Promise<RunResult> {
-  // One `git log` spawn yields sha, message, and metadata for every commit.
+  // `readCommitsInRange` yields sha, message, and metadata for every commit.
   const commits = await readCommitsInRange(range);
 
   const reports: ValidationReport[] = [];
