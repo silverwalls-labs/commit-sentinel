@@ -260,7 +260,7 @@ checkRange({ range, commits }) {
 
 ## Recipes
 
-Ready-to-paste rules for common gaps. (Some of these are planned as built-ins — see issues [#22](https://github.com/silverwalls-labs/commit-sentinel/issues/22) and [#23](https://github.com/silverwalls-labs/commit-sentinel/issues/23) — but work as plugins today.)
+Ready-to-paste rules for common gaps. The trailing-period and issue-reference recipes now ship as built-in rules — prefer `subject-no-trailing-period` and `references-required` over the plugin versions in this guide.
 
 **No trailing period on the subject:**
 

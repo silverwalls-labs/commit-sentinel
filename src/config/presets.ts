@@ -42,10 +42,12 @@ export const angular: Preset = {
   ],
   'header-max-length': ['error', { max: 100 }],
   'subject-min-length': ['error', { min: 1 }],
+  'scope-case': ['error', { case: 'lower' }],
   'subject-case': ['error', { case: 'lower' }],
   'subject-no-trailing-period': 'error',
   'body-max-line-length': ['error', { max: 100 }],
   'footer-max-line-length': ['error', { max: 100 }],
+  'breaking-change': ['error', { requireFooter: true }],
   'max-commits': ['error', { max: 10 }],
 };
 
@@ -69,6 +71,7 @@ export const hardened: Preset = {
   ],
   'scope-enum': 'error',
   'scope-required': 'error',
+  'scope-case': ['error', { case: 'lower' }],
   'subject-max-length': ['error', { max: 72 }],
   'subject-min-length': ['error', { min: 1 }],
   'subject-case': ['error', { case: 'lower' }],
