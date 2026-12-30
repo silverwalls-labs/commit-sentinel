@@ -88,6 +88,14 @@ describe('presets', () => {
     );
   });
 
+  it('the other presets do not enable the identity rules', () => {
+    for (const [name, preset] of Object.entries({ strict, conventional, angular })) {
+      for (const rule of ['author-name', 'committer-email', 'co-authored-by']) {
+        assert.ok(!(rule in preset), `preset ${name} should not enable ${rule}`);
+      }
+    }
+  });
+
   it('hardened preset uses error severity everywhere', () => {
     for (const [name, config] of Object.entries(hardened)) {
       const severity = Array.isArray(config) ? config[0] : config;

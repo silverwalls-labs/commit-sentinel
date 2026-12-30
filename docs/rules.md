@@ -20,7 +20,10 @@
 | `breaking-change` | content | `{ requireFooter?: boolean }` | Footer not required |
 | `references-required` | content | `{ pattern?: string }` | `#123`-style reference in header or footers |
 | `signed-off-by` | content | — | `Signed-off-by: Name <email>` footer required |
+| `co-authored-by` | content | — | Every `Co-authored-by` line must have the form `Name <email>` |
 | `author-email` | git | `{ pattern?: string }` | Match any (`.+`) |
+| `author-name` | git | `{ pattern?: string }` | Match any (`.+`) |
+| `committer-email` | git | `{ pattern?: string }` | Match any (`.+`) |
 | `signed` | git | `{ require?: 'present' \| 'valid' }` | Signature must be present |
 | `agent-attribution` | content | `{ allow?: string[], patterns?: string[] }` | Block known AI-agent markers except `Assisted-by` |
 | `max-commits` | git | `{ max?: number }` | 10 commits per range |
@@ -45,11 +48,17 @@
 
 > **`signed-off-by` is the DCO trailer, not a cryptographic signature:** it requires a `Signed-off-by: Name <email>` footer (`git commit --signoff`) and validates purely from the message text. For GPG/SSH signature enforcement use the `signed` rule.
 
+> **`co-authored-by` reads the raw message lines, not the parsed footers:** every line after the header that starts with `Co-authored-by` — any letter case, blanks before the colon accepted, as `git interpret-trailers` does — must have the form `Name <email>`. Reading the raw lines catches bad lines the parser would miss: a line without a space after the colon, or a trailer glued to the body. It also keeps good lines valid that the parsed footers would reject — in a GitHub squash message, the text following the last trailer becomes part of its value. Indented lines are not trailers and are ignored. The rule checks the form only — it does not check that the person exists. A malformed line that names an AI is also reported by `agent-attribution`.
+
+> **`committer-email` sees github.com merges as `noreply@github.com`:** merging, editing or updating a branch on github.com records `noreply@github.com` as the committer, so check the branch before the merge or allow that address, e.g. `'committer-email': ['error', { pattern: '@company\\.com$|^noreply@github\\.com$' }]`.
+
+> **Names and emails can be set to anything:** `author-name`, `author-email` and `committer-email` compare the values recorded in the commit (`%an`, `%ae`, `%ce`, without mailmap) against your pattern — they catch mistakes such as a machine configured as `root` or a rebase by someone with the wrong email, not impersonation. Only `signed` with `require: 'valid'` checks a signature.
+
 > **`signed` has two levels:** `require: 'present'` (default) rejects unsigned commits and signatures that were really checked and are wrong — everything else passes, including signatures that could not be checked. `require: 'valid'` accepts only a signature that was checked and is good; every other state (untrusted, expired, revoked, unchecked) is rejected with its own message. `'valid'` needs the signers' keys where the tool runs, including CI: set `gpg.ssh.allowedSignersFile` for SSH signatures, and for GPG import the key **and** trust it — an imported key alone counts as "untrusted". Commits created on github.com are signed with GitHub's own key, which must be provided too. Note that `'valid'` does not check that the signer is the author, and `'present'` proves nothing about who made the commit — anyone can add a signature header — so use `'valid'` when it matters.
 
 > **`max-commits` is range-scoped:** it is only evaluated when validating a range (`--range`, `--base`) and counts the commits in the range, not any single message. In single-message modes (`--message`, `--file`, `--commit`, `--stdin`) it is silently inapplicable (no skip notice). Merge commits never count toward the limit — ranges are enumerated with `git rev-list --no-merges` by design.
 
-**Git-metadata rules** (`author-email`, `signed`) require an actual git commit ref. They are automatically skipped (with a notice) when validating message text directly (`--message`, `--stdin`, `--file`).
+**Git-metadata rules** (`author-email`, `author-name`, `committer-email`, `signed`) require an actual git commit ref. They are automatically skipped (with a notice) when validating message text directly (`--message`, `--stdin`, `--file`).
 
 > **Note:** Ignore matching runs before any rule — git-generated messages (merge, revert/reapply, `fixup!`/`squash!`/`amend!`) skip all rules, including `format`, by default. See [configuration.md](./configuration.md#ignoring-auto-generated-commits). Explicit `revert: …` / `revert(scope): …` messages are validated normally — every preset allows the `revert` type via `type-enum`.
 

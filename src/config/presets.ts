@@ -55,8 +55,8 @@ export const angular: Preset = {
  * Hardened preset: every built-in rule enabled at `error` severity.
  *
  * Rules whose defaults are pass-through stay configurable: `scope-enum`
- * allows any scope and `author-email` matches any email until their
- * options are overridden.
+ * allows any scope and `author-email`, `author-name` and `committer-email`
+ * match any value until their options are overridden.
  */
 export const hardened: Preset = {
   'format': 'error',
@@ -85,8 +85,11 @@ export const hardened: Preset = {
   'breaking-change': ['error', { requireFooter: true }],
   'references-required': 'error',
   'author-email': 'error',
+  'author-name': 'error',
+  'committer-email': 'error',
   'signed': 'error',
   'signed-off-by': 'error',
+  'co-authored-by': 'error',
   'agent-attribution': 'error',
   'max-commits': ['error', { max: 5 }],
 };

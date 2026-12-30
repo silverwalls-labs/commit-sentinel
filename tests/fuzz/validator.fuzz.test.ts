@@ -48,8 +48,11 @@ const allRulesConfig: ResolvedConfig = {
     'breaking-change': { severity: 'warn', options: { requireFooter: true } },
     'references-required': { severity: 'error', options: { pattern: '#\\d+' } },
     'signed-off-by': { severity: 'error', options: {} },
+    'co-authored-by': { severity: 'error', options: {} },
     'signed': { severity: 'error', options: {} },
     'author-email': { severity: 'error', options: { pattern: '^.+@.+$' } },
+    'author-name': { severity: 'error', options: { pattern: '.+' } },
+    'committer-email': { severity: 'error', options: { pattern: '^.+@.+$' } },
     'agent-attribution': { severity: 'error', options: {} },
   },
 };
@@ -156,14 +159,23 @@ describe('validate fuzz', () => {
   it('git-metadata rules run when git is provided', async () => {
     const gitArb = fc.record({
       authorEmail: fc.stringMatching(/^[a-z]+@[a-z]+\.[a-z]+$/),
+      authorName: fc.string(),
+      committerEmail: fc.stringMatching(/^[a-z]+@[a-z]+\.[a-z]+$/),
       signed: fc.boolean(),
     });
 
     await fc.assert(
-      fc.property(fc.string(), gitArb, (message: string, git: { authorEmail: string; signed: boolean }) => {
-        const report = validate(message, allRulesConfig, git);
-        assert.equal(report.skippedGitRules.length, 0);
-      }),
+      fc.property(
+        fc.string(),
+        gitArb,
+        (
+          message: string,
+          git: { authorEmail: string; authorName: string; committerEmail: string; signed: boolean },
+        ) => {
+          const report = validate(message, allRulesConfig, git);
+          assert.equal(report.skippedGitRules.length, 0);
+        },
+      ),
       { numRuns: 200 },
     );
   });
