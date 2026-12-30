@@ -33,6 +33,7 @@ export type {
   Footer,
   GitMeta,
   CommitRecord,
+  SignatureStatus,
   IgnorePredicate,
   ResolvedIgnore,
   Rule,

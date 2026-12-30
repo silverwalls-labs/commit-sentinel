@@ -21,7 +21,7 @@
 | `references-required` | content | `{ pattern?: string }` | `#123`-style reference in header or footers |
 | `signed-off-by` | content | — | `Signed-off-by: Name <email>` footer required |
 | `author-email` | git | `{ pattern?: string }` | Match any (`.+`) |
-| `signed` | git | — | Signing not required |
+| `signed` | git | `{ require?: 'present' \| 'valid' }` | Signature must be present |
 | `agent-attribution` | content | `{ allow?: string[], patterns?: string[] }` | Block known AI-agent markers except `Assisted-by` |
 | `max-commits` | git | `{ max?: number }` | 10 commits per range |
 
@@ -44,6 +44,8 @@
 > **`references-required` looks in the header and footers only** — references buried in the body do not count. Footers are matched as written, so both separator forms work: `Refs: #42` and `Fixes #42` (but a hashless `Refs: 42` does not count). Use `pattern` for other trackers, e.g. `'[A-Z]+-\\d+'` for JIRA keys.
 
 > **`signed-off-by` is the DCO trailer, not a cryptographic signature:** it requires a `Signed-off-by: Name <email>` footer (`git commit --signoff`) and validates purely from the message text. For GPG/SSH signature enforcement use the `signed` rule.
+
+> **`signed` has two levels:** `require: 'present'` (default) rejects unsigned commits and signatures that were really checked and are wrong — everything else passes, including signatures that could not be checked. `require: 'valid'` accepts only a signature that was checked and is good; every other state (untrusted, expired, revoked, unchecked) is rejected with its own message. `'valid'` needs the signers' keys where the tool runs, including CI: set `gpg.ssh.allowedSignersFile` for SSH signatures, and for GPG import the key **and** trust it — an imported key alone counts as "untrusted". Commits created on github.com are signed with GitHub's own key, which must be provided too. Note that `'valid'` does not check that the signer is the author, and `'present'` proves nothing about who made the commit — anyone can add a signature header — so use `'valid'` when it matters.
 
 > **`max-commits` is range-scoped:** it is only evaluated when validating a range (`--range`, `--base`) and counts the commits in the range, not any single message. In single-message modes (`--message`, `--file`, `--commit`, `--stdin`) it is silently inapplicable (no skip notice). Merge commits never count toward the limit — ranges are enumerated with `git rev-list --no-merges` by design.
 

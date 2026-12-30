@@ -7,12 +7,14 @@ import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { runCli, runNode } from '../helpers/spawn.ts';
-import { gitEnv } from '../helpers/git-env.ts';
+import { gitEnv, hasSshKeygen } from '../helpers/git-env.ts';
 import { commitFileIn, createFixtureRepo } from '../helpers/fixture-repo.ts';
 import { agentWarnConfigSource } from '../fixtures/configs.ts';
 import { INDEX_URL } from '../helpers/index-url.ts';
 
 const execFileAsync = promisify(execFile);
+
+const skipSsh = (await hasSshKeygen()) ? false : 'ssh-keygen is not installed';
 
 describe('CLI e2e', () => {
   let dir: string;
@@ -761,5 +763,61 @@ describe('CLI e2e monorepo config walking', () => {
   it('passes a short subject against the walked-up config', async () => {
     const result = await runCli(['--message', 'feat: ok']);
     assert.equal(result.exitCode, 0);
+  });
+});
+
+describe('CLI e2e signed rule with a real SSH signature', { skip: skipSsh }, () => {
+  let dir: string;
+  let previousCwd: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-signed-'));
+    const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
+    await git(['init', '-q', '-b', 'main']);
+    const key = join(dir, 'key');
+    await execFileAsync(
+      'ssh-keygen',
+      ['-q', '-t', 'ed25519', '-N', '', '-f', key, '-C', 'test@example.com'],
+      { cwd: dir, env: gitEnv },
+    );
+    await git([
+      '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+      'commit', '--allow-empty', '-m', 'chore: root',
+    ]);
+    // Signed, but no gpg.ssh.allowedSignersFile anywhere: the signature
+    // cannot be checked where the CLI runs.
+    await git([
+      '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+      '-c', 'gpg.format=ssh', '-c', `user.signingkey=${key}`,
+      'commit', '--allow-empty', '-S', '-m', 'feat: signed commit',
+    ]);
+    process.chdir(dir);
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('exits 0 with signed at error when the signature cannot be checked', async () => {
+    const configPath = join(dir, 'present.config.ts');
+    await writeFile(configPath, `export default { extends: 'strict', rules: { 'signed': 'error' } };`);
+    const result = await runCli(['--commit', 'HEAD', '--config', configPath], undefined, gitEnv);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+  });
+
+  it('exits 2 with require valid and the unchecked message', async () => {
+    const configPath = join(dir, 'valid.config.ts');
+    await writeFile(
+      configPath,
+      `export default { extends: 'strict', rules: { 'signed': ['error', { require: 'valid' }] } };`,
+    );
+    const result = await runCli(['--commit', 'HEAD', '--config', configPath], undefined, gitEnv);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /\[signed\]/);
+    assert.match(result.stderr, /could not be checked/);
   });
 });

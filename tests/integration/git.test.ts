@@ -20,49 +20,69 @@ import { createFixtureRepo } from '../helpers/fixture-repo.ts';
 const execFileAsync = promisify(execFile);
 
 describe('parseGitMeta', () => {
-  it('parses an unsigned commit (empty key)', () => {
-    assert.deepEqual(parseGitMeta('dev@example.com\n\n'), {
+  const SHA = 'a'.repeat(40);
+
+  it('parses an unsigned commit', () => {
+    assert.deepEqual(parseGitMeta(false, `${SHA}\ndev@example.com\nN\n\n`), {
       authorEmail: 'dev@example.com',
       signed: false,
+      signature: 'none',
     });
   });
 
-  it('treats a non-empty signer key as signed', () => {
-    assert.deepEqual(parseGitMeta('dev@example.com\nABCD1234\n'), {
+  it('treats a present signature with an empty key as signed but unchecked', () => {
+    assert.deepEqual(parseGitMeta(true, `${SHA}\ndev@example.com\nN\n\n`), {
       authorEmail: 'dev@example.com',
       signed: true,
+      signature: 'unchecked',
     });
   });
 
-  it('treats an SSH key fingerprint as signed', () => {
-    assert.equal(parseGitMeta('dev@example.com\nSHA256:abc123\n').signed, true);
+  it('maps a good verifier code with a key to good', () => {
+    assert.deepEqual(parseGitMeta(true, `${SHA}\ndev@example.com\nG\nSHA256:abc123\nGood signature\n`), {
+      authorEmail: 'dev@example.com',
+      signed: true,
+      signature: 'good',
+    });
   });
 
-  it('defaults the signer key to empty for single-line output', () => {
-    assert.deepEqual(parseGitMeta('dev@example.com'), {
+  it('ignores the verifier state when no signature is present', () => {
+    assert.deepEqual(parseGitMeta(false, `${SHA}\ndev@example.com\nG\nABCD1234\nGood signature\n`), {
       authorEmail: 'dev@example.com',
       signed: false,
+      signature: 'none',
+    });
+  });
+
+  it('reads missing lines as empty strings', () => {
+    assert.deepEqual(parseGitMeta(true, SHA), {
+      authorEmail: '',
+      signed: true,
+      signature: 'unchecked',
     });
   });
 
   it('parses empty output', () => {
-    assert.deepEqual(parseGitMeta(''), {
+    assert.deepEqual(parseGitMeta(false, ''), {
       authorEmail: '',
       signed: false,
+      signature: 'none',
     });
   });
 
   it('preserves empty author email (F26)', () => {
-    assert.deepEqual(parseGitMeta('\n\n'), {
+    assert.deepEqual(parseGitMeta(false, `${SHA}\n\nN\n\n`), {
       authorEmail: '',
       signed: false,
+      signature: 'none',
     });
   });
 
-  it('preserves empty author email with a signer key (F26)', () => {
-    assert.deepEqual(parseGitMeta('\nABCD1234\n'), {
+  it('preserves empty author email with a present signature (F26)', () => {
+    assert.deepEqual(parseGitMeta(true, `${SHA}\n\nN\n\n`), {
       authorEmail: '',
       signed: true,
+      signature: 'unchecked',
     });
   });
 });
@@ -76,37 +96,46 @@ describe('parseCommitRecords', () => {
   });
 
   it('parses an unsigned record', () => {
-    const records = parseCommitRecords(`\u0000${SHA_A}\ndev@example.com\n\nfeat: add login\n\n`);
+    const records = parseCommitRecords(`\u0000${SHA_A}\ndev@example.com\nN\n\n\u0000feat: add login\n\n`);
     assert.deepEqual(records, [{
       sha: SHA_A,
       message: 'feat: add login\n\n',
-      meta: { authorEmail: 'dev@example.com', signed: false },
+      authorEmail: 'dev@example.com',
+      code: 'N',
+      key: '',
+      output: '',
     }]);
   });
 
-  it('treats a non-empty signer key as signed', () => {
-    const records = parseCommitRecords(`\u0000${SHA_A}\ndev@example.com\nSHA256:abc123\nfeat: add login\n\n`);
-    assert.equal(records[0]!.meta.signed, true);
+  it('parses the verifier state fields, including multiline output', () => {
+    const records = parseCommitRecords(
+      `\u0000${SHA_A}\ndev@example.com\nG\nSHA256:abc123\nGood signature line one\nline two\n\u0000feat: add login\n\n`,
+    );
+    assert.equal(records[0]!.code, 'G');
+    assert.equal(records[0]!.key, 'SHA256:abc123');
+    assert.equal(records[0]!.output, 'Good signature line one\nline two\n');
   });
 
   it('preserves an empty author email', () => {
-    const records = parseCommitRecords(`\u0000${SHA_A}\n\n\nfeat: add login\n\n`);
-    assert.deepEqual(records[0]!.meta, { authorEmail: '', signed: false });
+    const records = parseCommitRecords(`\u0000${SHA_A}\n\nN\n\n\u0000feat: add login\n\n`);
+    assert.equal(records[0]!.authorEmail, '');
   });
 
   it('parses multiple records with multiline bodies and blank lines', () => {
     const records = parseCommitRecords(
-      `\u0000${SHA_A}\na@example.com\n\nfeat: one\n\nbody line\n\nmore body\n\n` +
-      `\u0000${SHA_B}\nb@example.com\nABCD1234\nfix: two\n\n`,
+      `\u0000${SHA_A}\na@example.com\nN\n\n\u0000feat: one\n\nbody line\n\nmore body\n\n` +
+      `\u0000${SHA_B}\nb@example.com\nG\nABCD1234\nGood\n\u0000fix: two\n\n`,
     );
     assert.equal(records.length, 2);
     assert.equal(records[0]!.message, 'feat: one\n\nbody line\n\nmore body\n\n');
     assert.equal(records[1]!.sha, SHA_B);
-    assert.deepEqual(records[1]!.meta, { authorEmail: 'b@example.com', signed: true });
+    assert.equal(records[1]!.authorEmail, 'b@example.com');
+    assert.equal(records[1]!.code, 'G');
+    assert.equal(records[1]!.key, 'ABCD1234');
   });
 
   it('parses an empty commit message as a bare newline', () => {
-    const records = parseCommitRecords(`\u0000${SHA_A}\ndev@example.com\n\n\n`);
+    const records = parseCommitRecords(`\u0000${SHA_A}\ndev@example.com\nN\n\n\u0000\n`);
     assert.equal(records[0]!.message, '\n');
   });
 
@@ -117,9 +146,37 @@ describe('parseCommitRecords', () => {
     );
   });
 
-  it('rejects a malformed record', () => {
+  it('rejects a record with an odd number of NUL-separated parts', () => {
     assert.throws(
-      () => parseCommitRecords('\u0000not-a-sha\n'),
+      () => parseCommitRecords(`\u0000${SHA_A}\ndev@example.com\nN\n\n`),
+      /malformed commit record/,
+    );
+  });
+
+  it('rejects a malformed record head', () => {
+    assert.throws(
+      () => parseCommitRecords('\u0000not-a-sha\n\u0000feat: x\n\n'),
+      /malformed commit record/,
+    );
+  });
+
+  it('accepts a 64-character sha (sha256 repository)', () => {
+    const sha = 'a'.repeat(64);
+    const records = parseCommitRecords(`\u0000${sha}\ndev@example.com\nN\n\n\u0000feat: add login\n\n`);
+    assert.equal(records[0]!.sha, sha);
+    assert.equal(records[0]!.message, 'feat: add login\n\n');
+  });
+
+  it('rejects a 41-character sha', () => {
+    assert.throws(
+      () => parseCommitRecords(`\u0000${'a'.repeat(41)}\ndev@example.com\nN\n\n\u0000feat: x\n\n`),
+      /malformed commit record/,
+    );
+  });
+
+  it('rejects a 63-character sha', () => {
+    assert.throws(
+      () => parseCommitRecords(`\u0000${'a'.repeat(63)}\ndev@example.com\nN\n\n\u0000feat: x\n\n`),
       /malformed commit record/,
     );
   });
@@ -137,6 +194,7 @@ describe('git operations', () => {
     assert.equal(typeof meta.authorEmail, 'string');
     assert.ok(meta.authorEmail.includes('@'));
     assert.equal(typeof meta.signed, 'boolean');
+    assert.equal(typeof meta.signature, 'string');
   });
 
   it('readGitMetaOrNull returns metadata for a valid ref', async () => {
