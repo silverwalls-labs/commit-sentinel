@@ -1,8 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -15,6 +15,30 @@ import { INDEX_URL } from '../helpers/index-url.ts';
 const execFileAsync = promisify(execFile);
 
 const skipSsh = (await hasSshKeygen()) ? false : 'ssh-keygen is not installed';
+
+/** Whether any entry exists at `path` (plain existence, any kind). */
+async function entryExists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether any directory at or above `startDir` contains a `package.json`.
+ * Independent oracle for fixtures under the host's tmpdir: what lies above
+ * them depends on the machine.
+ */
+async function hasPackageJsonAbove(startDir: string): Promise<boolean> {
+  for (let dir = startDir; ; ) {
+    if (await entryExists(join(dir, 'package.json'))) return true;
+    const parent = dirname(dir);
+    if (parent === dir) return false;
+    dir = parent;
+  }
+}
 
 describe('CLI e2e', () => {
   let dir: string;
@@ -819,5 +843,60 @@ describe('CLI e2e signed rule with a real SSH signature', { skip: skipSsh }, () 
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /\[signed\]/);
     assert.match(result.stderr, /could not be checked/);
+  });
+});
+
+describe('CLI e2e init', () => {
+  let dir: string;
+  let previousCwd: string;
+  let cwd: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-init-'));
+    // The spawn helpers take no cwd, so the child inherits this directory.
+    process.chdir(dir);
+    cwd = process.cwd();
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  for (const [name, packageJson] of [
+    ['commonjs', { type: 'commonjs' }],
+    ['module', { type: 'module' }],
+    ['absent', {}],
+  ] as const) {
+    it(`creates a config Node loads without warnings (package.json type ${name})`, async () => {
+      await writeFile(join(cwd, 'package.json'), JSON.stringify(packageJson));
+      // The own .git stops the config walk at this directory.
+      await mkdir(join(cwd, '.git'));
+
+      const init = await runCli(['init']);
+      assert.equal(init.exitCode, 0);
+      assert.equal(init.stderr, '');
+
+      const result = await runCli(['--message', 'feat: add login']);
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, '');
+    });
+  }
+
+  it('creates a config Node loads without warnings (no package.json)', async (t) => {
+    if (await hasPackageJsonAbove(cwd)) {
+      t.skip('host has a package.json above tmpdir; the written form would depend on it');
+      return;
+    }
+    await mkdir(join(cwd, '.git'));
+
+    const init = await runCli(['init']);
+    assert.equal(init.exitCode, 0);
+    assert.equal(init.stderr, '');
+
+    const result = await runCli(['--message', 'feat: add login']);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
   });
 });

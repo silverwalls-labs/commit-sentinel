@@ -34,7 +34,13 @@ commit-sentinel --base main
 
 ## Configuration
 
-Create a `commit-sentinel.config.ts` file in your project root:
+Create a starter `commit-sentinel.config.ts` in your project root:
+
+```bash
+npx @silverwalls-labs/commit-sentinel init
+```
+
+Or write the config yourself. The `defineConfig` form below is for projects that have the package installed as a dev dependency and use `"type": "module"` — see [Which form to use](./docs/configuration.md#which-form-to-use) for the other forms:
 
 ```typescript
 import { defineConfig } from '@silverwalls-labs/commit-sentinel';

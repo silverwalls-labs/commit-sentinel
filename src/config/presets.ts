@@ -93,6 +93,9 @@ export const hardened: Preset = {
 
 const presets: Record<string, Preset> = { strict, conventional, angular, hardened };
 
+/** Names of the built-in presets, in declaration order. */
+export const PRESET_NAMES: string[] = Object.keys(presets);
+
 /**
  * Look up a built-in preset by name.
  *
@@ -103,7 +106,7 @@ const presets: Record<string, Preset> = { strict, conventional, angular, hardene
 export function getPreset(name: string): Preset {
   if (!Object.hasOwn(presets, name)) {
     throw new Error(
-      `Unknown preset "${name}". Available presets: ${Object.keys(presets).join(', ')}.`,
+      `Unknown preset "${name}". Available presets: ${PRESET_NAMES.join(', ')}.`,
     );
   }
   return presets[name]!;

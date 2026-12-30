@@ -34,7 +34,7 @@ export interface ResolvedConfig {
   ignores?: ReadonlyArray<ResolvedIgnore>;
 }
 
-const CONFIG_FILE = 'commit-sentinel.config.ts';
+export const CONFIG_FILE = 'commit-sentinel.config.ts';
 
 /**
  * Whether `path` exists, as an entry of any kind. Used for the `.git`
@@ -56,7 +56,7 @@ async function exists(path: string): Promise<boolean> {
  * Whether `path` exists as a regular file, so a directory named like the
  * config never matches the walk or an explicit `--config` path.
  */
-async function isFile(path: string): Promise<boolean> {
+export async function isFile(path: string): Promise<boolean> {
   try {
     const entry = await stat(path);
     return entry.isFile();
@@ -79,7 +79,7 @@ async function isFile(path: string): Promise<boolean> {
  * existence check and is trivial to forge, and a config file is executable
  * TypeScript. Only run commit-sentinel in directories you trust.
  */
-async function findConfigFile(startDir: string): Promise<string | null> {
+export async function findConfigFile(startDir: string): Promise<string | null> {
   let dir = resolve(startDir);
   let found: string | null = null;
   let isStart = true;

@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -1393,5 +1393,104 @@ describe('CLI run() --max-warnings across a range (fixture git repo)', () => {
     ]);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, '');
+  });
+});
+
+describe('CLI run() init', () => {
+  let dir: string;
+  let previousCwd: string;
+  let cwd: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-init-'));
+    // Pin the fixture against the host: the own package.json decides the
+    // written form, the own .git stops the config walk at this directory.
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ type: 'module' }));
+    await mkdir(join(dir, '.git'));
+    process.chdir(dir);
+    cwd = process.cwd();
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('creates a starter config with the strict preset by default', async () => {
+    const result = await run(['init']);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+    assert.equal(
+      result.stdout,
+      `✔ Created ${join(cwd, 'commit-sentinel.config.ts')} using the strict preset.\n`,
+    );
+  });
+
+  it('creates a starter config with the angular preset', async () => {
+    const result = await run(['init', '--preset', 'angular']);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+    assert.equal(
+      result.stdout,
+      `✔ Created ${join(cwd, 'commit-sentinel.config.ts')} using the angular preset.\n`,
+    );
+    const content = await readFile(join(cwd, 'commit-sentinel.config.ts'), 'utf8');
+    assert.match(content, /extends: 'angular'/);
+  });
+
+  it('refuses a second init and names the existing config', async () => {
+    const first = await run(['init']);
+    assert.equal(first.exitCode, 0);
+
+    const second = await run(['init']);
+    assert.equal(second.exitCode, 1);
+    assert.equal(second.stdout, '');
+    assert.equal(
+      second.stderr,
+      `A config file already applies here: ${join(cwd, 'commit-sentinel.config.ts')}\n`,
+    );
+  });
+
+  it('prints help for init --help', async () => {
+    const result = await run(['init', '--help']);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /Usage: commit-sentinel \[options\]\n       commit-sentinel init \[--preset <name>\]/);
+    assert.match(result.stdout, /Commands:\n  init +Create a commit-sentinel\.config\.ts/);
+  });
+
+  it('exits 1 for init --json', async () => {
+    const result = await run(['init', '--json']);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Unknown option '--json'/);
+  });
+
+  it('exits 1 for init with a positional argument', async () => {
+    const result = await run(['init', 'extra']);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Unexpected argument 'extra'/);
+  });
+
+  it('exits 1 for an empty --preset value', async () => {
+    const result = await run(['init', '--preset', '']);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, 'Option --preset requires a non-empty value.\n');
+  });
+
+  it('validates --message init as a commit message', async () => {
+    const result = await run(['--message', 'init']);
+    assert.equal(result.exitCode, 2);
+    assert.match(result.stderr, /Invalid commit message/);
+  });
+
+  it('treats --preset strict init as a usage error', async () => {
+    const result = await run(['--preset', 'strict', 'init']);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Unexpected argument 'init'/);
   });
 });
