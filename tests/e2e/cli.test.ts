@@ -1,13 +1,13 @@
 import { strict as assert } from 'node:assert';
 import { execFile } from 'node:child_process';
-import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, constants, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { runCli, runNode } from '../helpers/spawn.ts';
-import { gitEnv, hasSshKeygen } from '../helpers/git-env.ts';
+import { gitEnv, hookEnv, isolateGit, hasSshKeygen } from '../helpers/git-env.ts';
 import { commitFileIn, createFixtureRepo } from '../helpers/fixture-repo.ts';
 import { agentWarnConfigSource } from '../fixtures/configs.ts';
 import { INDEX_URL } from '../helpers/index-url.ts';
@@ -998,5 +998,136 @@ describe('CLI e2e init', () => {
     const result = await runCli(['--message', 'feat: add login']);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, '');
+  });
+});
+
+describe('CLI e2e commit-msg hook', () => {
+  let dir: string;
+  let previousCwd: string;
+  let restoreGit: () => void;
+
+  const git = (args: string[], options: { cwd?: string; env?: Record<string, string> } = {}) =>
+    execFileAsync('git', args, { cwd: options.cwd ?? dir, env: options.env ?? hookEnv });
+
+  const commit = (
+    message: string,
+    args: string[] = [],
+    options: { cwd?: string; env?: Record<string, string> } = {},
+  ) =>
+    git(
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+        'commit', '--allow-empty', ...args, '-m', message],
+      options,
+    );
+
+  const head = async () => (await git(['rev-parse', 'HEAD'])).stdout.trim();
+
+  /** The absolute path of an executable on the current PATH. */
+  const findExecutable = async (name: string): Promise<string> => {
+    for (const binDir of (process.env.PATH ?? '').split(delimiter)) {
+      const candidate = join(binDir, name);
+      try {
+        await access(candidate, constants.X_OK);
+        return candidate;
+      } catch {
+        // Not in this directory — keep looking.
+      }
+    }
+    throw new Error(`${name} not found on PATH`);
+  };
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    // The CLI is spawned as a child and inherits process.env: isolate it
+    // before the first git command — no ambient repository variables, no
+    // user git configuration.
+    restoreGit = isolateGit();
+    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-cmsg-'));
+    await git(['init', '-q', '-b', 'main']);
+    // A local install the hook can find: a small executable script that runs
+    // src/bin.ts with the current node.
+    const binDir = join(dir, 'node_modules', '.bin');
+    await mkdir(binDir, { recursive: true });
+    const tool = join(binDir, 'commit-sentinel');
+    await writeFile(
+      tool,
+      `#!/bin/sh\nexec "${process.execPath}" "${resolve(import.meta.dirname, '..', '..', 'src', 'bin.ts')}" "$@"\n`,
+    );
+    await chmod(tool, 0o755);
+    process.chdir(dir);
+    const installed = await runCli(['hooks', 'install']);
+    assert.equal(installed.exitCode, 0, installed.stderr);
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    restoreGit();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('lets a good message commit', async () => {
+    await commit('feat: add login');
+    assert.equal((await git(['log', '-1', '--format=%s'])).stdout.trim(), 'feat: add login');
+  });
+
+  it('blocks a bad message', async () => {
+    await commit('chore: root');
+    const before = await head();
+    await assert.rejects(
+      () => commit('bad message'),
+      (err: Error & { stderr?: string }) => {
+        assert.match(err.stderr ?? '', /\[format\]/);
+        return true;
+      },
+    );
+    assert.equal(await head(), before);
+  });
+
+  it('lets a bad message through with --no-verify', async () => {
+    await commit('chore: root');
+    const before = await head();
+    await commit('bad message', ['--no-verify']);
+    assert.notEqual(await head(), before);
+  });
+
+  it('blocks a bad message from a subdirectory', async () => {
+    await commit('chore: root');
+    const before = await head();
+    const sub = join(dir, 'sub');
+    await mkdir(sub);
+    await assert.rejects(() => commit('bad message', [], { cwd: sub }));
+    assert.equal(await head(), before);
+  });
+
+  it('lets a bad message through with a warning when node is not on PATH', async () => {
+    await commit('chore: root');
+    const before = await head();
+    // A PATH with git and sh but no node: the hook warns and lets the commit
+    // through, because a missing tool never blocks a commit.
+    const binDir = join(dir, 'no-node-bin');
+    await mkdir(binDir);
+    for (const name of ['git', 'sh']) {
+      await symlink(await findExecutable(name), join(binDir, name));
+    }
+    const { stderr } = await execFileAsync(
+      await findExecutable('git'),
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+        'commit', '--allow-empty', '-m', 'bad message'],
+      { cwd: dir, env: { ...hookEnv, PATH: binDir } },
+    );
+    assert.match(
+      stderr,
+      /commit-sentinel: node or commit-sentinel not found, commit message not checked\./,
+    );
+    assert.notEqual(await head(), before);
+  });
+
+  it('lets a bad message through after hooks uninstall', async () => {
+    await commit('chore: root');
+    const removed = await runCli(['hooks', 'uninstall']);
+    assert.equal(removed.exitCode, 0);
+    const before = await head();
+    await commit('bad message');
+    assert.notEqual(await head(), before);
   });
 });
