@@ -4,13 +4,15 @@
 Usage: commit-sentinel [options]
        commit-sentinel init [--preset <name>]
        commit-sentinel hooks <install|uninstall>
+       commit-sentinel commit [--config <path>] [--dry-run] [--preset <name>]
 
-Validate git commit messages.
+Compose and validate git commit messages.
 
 Commands:
   init                       Create a commit-sentinel.config.ts in the current directory
   hooks install              Check commit messages with a git commit-msg hook
   hooks uninstall            Remove that hook
+  commit                     Compose a commit interactively (--dry-run prints it without committing)
 
 Options:
   -m, --message <message>    Validate a commit message string
@@ -29,6 +31,7 @@ Options:
   -v, --version              Show version number
 
 Examples:
+  commit-sentinel commit --dry-run
   commit-sentinel --message "feat: add login"
   commit-sentinel --file .git/COMMIT_EDITMSG
   commit-sentinel --commit HEAD
@@ -39,9 +42,38 @@ Examples:
   commit-sentinel hooks install
 ```
 
+## Interactive commit (`commit-sentinel commit`)
+
+Stage your changes with `git add`, then run `commit-sentinel commit` in a terminal.
+The wizard uses the same rules as validation. Use `--config <path>` for an explicit
+config or `--preset <name>` for a [fallback preset](#preset-fallback---preset-name).
+
+1. Enter a type and scope. A numbered list accepts a number or a name. Without a
+   list, type the value directly. Press Enter to skip an optional scope. If the
+   other rules exclude every listed scope, the wizard skips an optional scope
+   and reports a configuration conflict for a required one.
+2. Enter a subject. The wizard explains errors and asks again, including when
+   the complete header exceeds its limit.
+3. Enter the body on one line, leave an optional body blank, or enter `:multi`
+   to write multiple lines. End multiline input with a single `.` on its own line.
+   The wizard checks line lengths as you go.
+4. When the corresponding rules are active, enter an optional `BREAKING CHANGE`
+   description (also adds `!`), confirm or replace the `Signed-off-by` identity
+   from Git's `user.name` and `user.email`, and supply a missing issue reference
+   such as `#42`. The wizard checks the entire message, including plugin rules,
+   before offering to commit. Git metadata and range rules apply later.
+5. Review the message and enter `y` or `yes` to run `git commit --file` using a
+   temporary file. Normal Git hooks still run. With `--dry-run`, confirmation
+   prints the message to stdout and leaves the index and history untouched.
+   Prompts, the preview and warnings go to stderr.
+
+The wizard exits with `0` on success, `1` on cancellation (including Ctrl+C or
+end of input), invalid configuration, non-interactive stdin or an invalid draft,
+and `2` if Git fails to commit. To validate piped text, use `commit-sentinel --stdin`.
+
 ## Init (`commit-sentinel init`)
 
-`commit-sentinel init [--preset <name>]` writes a starter `commit-sentinel.config.ts` in the current directory. `init` must be the first argument; every other invocation except `hooks` validates commits exactly as before.
+`commit-sentinel init [--preset <name>]` writes a starter `commit-sentinel.config.ts` in the current directory. `init` must be the first argument.
 
 - **Preset:** defaults to `strict` — the same preset used when no config file applies, so running `init` alone never changes which commits pass. `--preset <name>` picks another built-in preset (`strict`, `conventional`, `angular`, `hardened`); an unknown name is an error listing the known names.
 - **Form:** the written file uses `export default` when the nearest `package.json` (walking upward) has `"type": "module"` or there is no `package.json` at all, and `module.exports =` otherwise — so Node can always load it. See [Which form to use](./configuration.md#which-form-to-use).
@@ -142,6 +174,8 @@ Git-generated messages (merge, revert/reapply, `fixup!`/`squash!`/`amend!`) are 
 - Usage and configuration errors (exit `1`) are never suppressed.
 
 ## Exit codes
+
+These codes apply to validation. See [interactive commit](#interactive-commit-commit-sentinel-commit) for the wizard's exit codes.
 
 | Code | Meaning |
 |------|---------|
