@@ -20,6 +20,7 @@ Options:
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
       --pr-body <text>       Check a pull request description for AI credits (agent-attribution only)
+      --fix                  Correct simple mistakes in --file, or print the corrected --message or --stdin
       --config <path>        Path to config file (default: nearest config, searching upward)
       --preset <name>        Preset for init, or when no config file is found: strict (default), conventional, angular, hardened
       --json                 Output results as JSON
@@ -32,6 +33,7 @@ Options:
 Examples:
   commit-sentinel --message "feat: add login"
   commit-sentinel --file .git/COMMIT_EDITMSG
+  commit-sentinel --fix --file .git/COMMIT_EDITMSG
   commit-sentinel --commit HEAD
   commit-sentinel --range main..HEAD
   commit-sentinel --base main
@@ -118,6 +120,26 @@ Using `--preset` with `--config` is a usage error (exit `1`), reported before th
 `--message` and `--commit` are post-cleanup sources and are never stripped — a stored commit that genuinely contains `#` lines (committed with `--cleanup=verbatim`) is validated as stored. For the same reason, validate stored commits with `--commit`/`--range` rather than piping `git log` output into `--stdin`, which would strip their `#` lines.
 
 > **Note:** the stripping matches the *editor* flow, not `git commit -F`/`-m`. With `-F`/`-m`, git's default cleanup is `whitespace`, which keeps `#` lines — so a message file you intend to pass to `git commit -F` is stripped here but stored by git with its `#` lines intact. The same difference applies to `--cleanup=whitespace` and `--cleanup=verbatim` with `-v`: git keeps the lines starting with `#`, its own help text included if you leave it in the message, while commit-sentinel removes them. Validate the resulting commit with `--commit`/`--range` when that difference matters. A custom `core.commentChar` is not supported; only `#` is recognized.
+
+## Fixing messages (`--fix`)
+
+`--fix` corrects simple mistakes, then checks the corrected message as usual. It changes only what an enabled rule reports, and only when there is one obvious correction:
+
+| Reported by | Before | After |
+|-------------|--------|-------|
+| `format` | `feat:add login`, `feat : add login` | `feat: add login` |
+| `type-enum` | `Feat: add login` | `feat: add login` |
+| `scope-enum`, `scope-case` | `feat(API): add login` | `feat(api): add login` |
+| `subject-no-trailing-period` | `feat: add login.` | `feat: add login` |
+| `subject-case` (`lower` and `sentence`) | `feat: Add login` | `feat: add login` |
+| `footer-leading-blank` | `Refs: #12` directly below the text | an empty line above it |
+
+- `--fix --file <path>` rewrites the file, lists what changed and prints the report. A file that is not UTF-8 text is an error and is not changed.
+- `--fix --message <text>` and `--fix --stdin` print the corrected text on stdout, and the list and the report on stderr.
+- The exit code is that of the corrected message. What needs a decision, such as a missing type or a long subject, is still reported. A correction that would break another rule is not made.
+- A first word that looks like a name (`API`, `GitHub`, `Node.js`) keeps its case and is still reported. `Docker` looks like any other word and becomes `docker`.
+- Everything else in the text stays as it is: git's comments, the diff of `git commit -v`, line endings.
+- `--fix` needs `--file`, `--message` or `--stdin`, so existing commits are never rewritten. It cannot be combined with `--json` or `--sarif`. `--quiet` hides the list of changes.
 
 ## Pull request descriptions (`--pr-body <text>`)
 

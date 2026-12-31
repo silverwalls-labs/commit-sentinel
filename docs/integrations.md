@@ -25,6 +25,8 @@ Run `npm run prepare` once after adding the script — a plain `npm install` or 
 
 The hook runs `commit-sentinel --file "$1"` from the repository's `node_modules/.bin` when present, falling back to a global install. When `node` or commit-sentinel is missing, it prints a warning and lets the commit through — a missing tool never blocks a commit, but any failure of commit-sentinel itself (broken configuration included) does. `git commit --no-verify` skips the hook entirely. Remove the hook with `npx @silverwalls-labs/commit-sentinel hooks uninstall`; it is removed only while its content is exactly what `install` wrote.
 
+To correct messages in your own `commit-msg` hook, call `commit-sentinel --fix --file "$1"` — git reads the file again after the hook, so the stored commit carries the corrected message (see [Fixing messages](./cli.md#fixing-messages---fix)). The hook from `hooks install` only checks.
+
 ### Using with Husky
 
 ```bash

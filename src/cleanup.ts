@@ -37,6 +37,18 @@ function endsWithGitComments(lines: string[]): boolean {
   return lines.slice(lastTextLine + 1).includes('#');
 }
 
+/** The indexes of the lines git's cleanup keeps — all comment/scissors logic lives here, once. */
+export function keptLines(lines: string[]): number[] {
+  const cut = lines.findIndex((line) => SCISSORS_RE.test(line));
+  const text = cut === -1 ? lines : lines.slice(0, cut);
+  if (cut !== -1 && !endsWithGitComments(text)) return text.map((_, index) => index);
+  const kept: number[] = [];
+  for (let index = 0; index < text.length; index++) {
+    if (!text[index]!.startsWith('#')) kept.push(index);
+  }
+  return kept;
+}
+
 /**
  * Clean a raw editor commit message the way git's own cleanup would:
  *
@@ -56,8 +68,5 @@ function endsWithGitComments(lines: string[]): boolean {
  */
 export function cleanCommitMessage(message: string): string {
   const lines = message.split(/\r?\n/);
-  const cut = lines.findIndex((line) => SCISSORS_RE.test(line));
-  const text = cut === -1 ? lines : lines.slice(0, cut);
-  if (cut !== -1 && !endsWithGitComments(text)) return text.join('\n');
-  return text.filter((line) => !line.startsWith('#')).join('\n');
+  return keptLines(lines).map((index) => lines[index]!).join('\n');
 }

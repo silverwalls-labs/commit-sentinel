@@ -12,7 +12,7 @@ export interface SpawnResult {
 export function runNode(
   script: string,
   args: string[],
-  input?: string,
+  input?: string | Buffer,
   env?: Record<string, string>,
 ): Promise<SpawnResult> {
   return new Promise((resolveSpawn, reject) => {
@@ -36,7 +36,7 @@ export function runNode(
 
 export function runCli(
   args: string[],
-  input?: string,
+  input?: string | Buffer,
   env?: Record<string, string>,
 ): Promise<SpawnResult> {
   return runNode(BIN, args, input, env);

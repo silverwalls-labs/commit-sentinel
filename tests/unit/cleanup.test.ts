@@ -1,9 +1,44 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { cleanCommitMessage } from '../../src/cleanup.ts';
+import { cleanCommitMessage, keptLines } from '../../src/cleanup.ts';
 import { gitVerbose } from '../fixtures/messages.ts';
 
 const SCISSORS = '# ------------------------ >8 ------------------------';
+
+describe('keptLines', () => {
+  /** keptLines must select exactly the lines cleanCommitMessage joins. */
+  function agrees(text: string): void {
+    const lines = text.split(/\r?\n/);
+    assert.equal(
+      keptLines(lines).map((index) => lines[index]).join('\n'),
+      cleanCommitMessage(text),
+    );
+  }
+
+  it('agrees with cleanCommitMessage for a comment text', () => {
+    agrees('# Please enter the commit message\nfeat: add login\n\n# On branch main\nBody text.\n');
+  });
+
+  it('agrees with cleanCommitMessage for a git commit -v text', () => {
+    agrees(
+      [
+        'feat: add x',
+        '',
+        '# Why?',
+        'because',
+        '',
+        gitVerbose.comments,
+        gitVerbose.scissors,
+        gitVerbose.belowScissors,
+        gitVerbose.diff,
+      ].join('\n'),
+    );
+  });
+
+  it('agrees with cleanCommitMessage for a scissors text', () => {
+    agrees(`feat: add\n\n#123 was the root cause\n${SCISSORS}\ndiff --git a/a.ts b/a.ts\n`);
+  });
+});
 
 describe('cleanCommitMessage', () => {
   it('strips comment lines from header position', () => {

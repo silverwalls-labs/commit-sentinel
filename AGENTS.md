@@ -28,6 +28,7 @@ commit-sentinel.config.ts / .js / .json or the package.json field (user config)
 - **Rules are pure functions** — `defineRule<Options>()` provides type inference
 - **Git-metadata rules** (`author-email`, `author-name`, `committer-email`, `signed`) declare `requiresGit: true` and are skipped when git metadata is unavailable
 - **PR descriptions:** `validatePrBody` in `src/runner.ts` runs only `agent-attribution` (no ignores, no git) for `--pr-body`; `src/cli.ts` exits 1 when the rule is off
+- **Fix:** `src/fix.ts` (`fixText`) applies the `--fix` corrections — internal, exported from neither index; the ordered list of corrections is private; imports no fs/git/cli
 - **Config** discovered in the `commit-sentinel` field of `package.json`, then `commit-sentinel.config.ts`, `.js`, `.json` (first found in a directory wins, nearest directory wins); modules via native `import()`, JSON parsed — no config loaders
 - **Config file:** `src/config-file/` finds and reads the config file and knows nothing about commits, rules, presets or the tool name (the name is a parameter). Stand-alone — imports only `node:` built-ins and its own files, enforced by `.oxlintrc.json` — because it will move out as its own npm package; the rest of the code imports only from its `index.ts`, and it is not exported from `src/index.ts` or `index.ts`
 - **Custom rules:** `plugins: Rule[]` in config, merged with builtins into `ResolvedConfig.ruleRegistry`; auto-enabled at `meta.defaultSeverity`, overridable via `rules`; name collisions and unknown rule names throw at load

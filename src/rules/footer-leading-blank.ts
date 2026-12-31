@@ -2,7 +2,7 @@ import { defineRule } from './define-rule.ts';
 import { isStringArray } from './options.ts';
 import { FOOTER_LINE_RE, hasTextBelowHeader } from '../parser.ts';
 
-interface FooterLeadingBlankOptions {
+export interface FooterLeadingBlankOptions {
   extraTokens?: string[];
 }
 
@@ -37,6 +37,22 @@ function isTrailerLike(line: string, extraTokens: ReadonlySet<string>): boolean 
   // The `Token #value` form counts regardless of the token, but only for a
   // bare reference value — prose like `Bug #123 was the root cause` is body.
   return match.groups.sep === ' #' && /^\d+$/.test(match.groups.value!);
+}
+
+/**
+ * The number of trailer-like lines glued to the end of `body` — absorbed by the
+ * parser (footers require a preceding blank line), so the scan runs backward.
+ */
+export function countGluedFooters(body: string, options: FooterLeadingBlankOptions): number {
+  const extraTokens = new Set((options.extraTokens ?? []).map((t) => t.toLowerCase()));
+  const lines = body.split('\n');
+  // The parser never leaves a body made only of trailers, but a hand-built
+  // commit can have one, so the scan is bounded.
+  let count = 0;
+  for (let i = lines.length - 1; i >= 0 && isTrailerLike(lines[i]!, extraTokens); i--) {
+    count++;
+  }
+  return count;
 }
 
 export const footerLeadingBlankRule = defineRule<FooterLeadingBlankOptions>({
@@ -74,16 +90,8 @@ export const footerLeadingBlankRule = defineRule<FooterLeadingBlankOptions>({
     }
 
     // Trailer-like lines glued to the end of the body were absorbed by the
-    // parser (footers require a preceding blank line). Scan backward; for
-    // parser-built commits any paragraph-initial body line matching the footer
-    // shape would have been extracted as a footer, but hand-built commits may
-    // have an all-trailer body, so the scan is bounded explicitly.
-    const extraTokens = new Set((options.extraTokens ?? []).map((t) => t.toLowerCase()));
-    const lines = commit.body.split('\n');
-    let count = 0;
-    for (let i = lines.length - 1; i >= 0 && isTrailerLike(lines[i]!, extraTokens); i--) {
-      count++;
-    }
+    // parser (footers require a preceding blank line).
+    const count = countGluedFooters(commit.body, options);
 
     if (count === 0) return [];
     return [
