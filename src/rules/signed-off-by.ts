@@ -27,7 +27,11 @@ export const signedOffByRule = defineRule({
 
     const problems: RuleProblem[] = [];
     for (const footer of signOffs) {
-      if (!isNameAndEmail(footer.value.trim())) {
+      // A footer value runs until the next footer, blank lines included. In a
+      // squash message it holds the commits that follow the sign-off, so only
+      // the part before the first blank line counts.
+      const value = footer.value.split('\n\n', 1)[0]!;
+      if (!isNameAndEmail(value.trim())) {
         problems.push({
           message: 'Signed-off-by footer must have the form "Name <email>".',
           suggestion: 'Example: Signed-off-by: Ada Lovelace <ada@example.com>',

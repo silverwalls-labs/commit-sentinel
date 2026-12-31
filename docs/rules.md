@@ -54,7 +54,7 @@
 
 > **`pattern` options are strings, so a backslash is written twice:** `'\\d'` matches a digit, while `'\d'` is read as the letter `d`. Flags go inside the pattern, for example `(?i:api)` to ignore case — there is no separate `flags` option.
 
-> **`signed-off-by` is the DCO trailer, not a cryptographic signature:** it requires a `Signed-off-by: Name <email>` footer (`git commit --signoff`) and validates purely from the message text. For GPG/SSH signature enforcement use the `signed` rule.
+> **`signed-off-by` is the DCO trailer, not a cryptographic signature:** it requires a `Signed-off-by: Name <email>` footer (`git commit --signoff`) and validates purely from the message text. The sign-off ends at the first blank line, so the message of a squash merge, with a sign-off after each commit, passes; every sign-off in it is checked. For GPG/SSH signature enforcement use the `signed` rule.
 
 > **`co-authored-by` reads the raw message lines, not the parsed footers:** every line after the header that starts with `Co-authored-by` — any letter case, blanks before the colon accepted, as `git interpret-trailers` does — must have the form `Name <email>`. Reading the raw lines catches bad lines the parser would miss: a line without a space after the colon, or a trailer glued to the body. It also keeps good lines valid that the parsed footers would reject — in a GitHub squash message, the text following the last trailer becomes part of its value. Indented lines are not trailers and are ignored. The rule checks the form only — it does not check that the person exists. A malformed line that names an AI is also reported by `agent-attribution`.
 
