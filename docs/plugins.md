@@ -128,6 +128,7 @@ The parser is lenient and never throws — malformed input yields `null` fields,
 | `signature` | `SignatureStatus?` | Verification state: `'none'`, `'good'`, `'bad'`, `'untrusted'`, `'expired'`, `'revoked'` or `'unchecked'` — absent on hand-built metadata, where rules fall back to `signed` |
 | `authorName` | `string?` | From `git log --format=%an` — absent on hand-built metadata, where rules have nothing to check |
 | `committerEmail` | `string?` | From `git log --format=%ce` — absent on hand-built metadata, where rules have nothing to check |
+| `merge` | `boolean?` | `true` when the commit has two or more parents, read from its own header — absent on hand-built metadata |
 
 ## Typed options
 

@@ -57,11 +57,14 @@ export interface UserConfig {
    */
   plugins?: Rule[];
   /**
-   * When `false`, disables the built-in ignore patterns for git-generated
-   * commit messages (merge, revert/reapply, `fixup!`/`squash!`/`amend!`).
+   * Controls the built-in ignore patterns for git-generated commit messages
+   * (merge, revert/reapply, `fixup!`/`squash!`/`amend!`): `true` keeps all of
+   * them, `false` disables all of them.
    *
-   * Defaults to `true`: validation short-circuits to valid for messages git
-   * writes itself, so `git revert` and merge commits pass on every preset.
+   * Without it the preset decides. Every preset but `hardened` keeps all of
+   * them, so validation short-circuits to valid for messages git writes
+   * itself. `hardened` keeps only `merge`, and only for commits with two or
+   * more parents.
    */
   defaultIgnores?: boolean;
   /**

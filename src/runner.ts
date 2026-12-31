@@ -98,7 +98,7 @@ export function validate(
   const commit = parseCommit(message);
 
   const ignores = config.ignores ?? defaultIgnores;
-  const ignoredBy = findIgnoreMatch(message, ignores);
+  const ignoredBy = findIgnoreMatch(message, ignores, git);
   if (ignoredBy !== null) {
     return {
       valid: true,

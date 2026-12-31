@@ -108,7 +108,7 @@ This is a best-effort guard against accidentally loading an unrelated config —
 
 ## Ignoring auto-generated commits
 
-Git writes its own messages for merges, reverts, and autosquash commits. Those never follow the conventional format, so by default commit-sentinel **ignores** them: validation short-circuits to valid without running any rule, and the commit is reported as ignored (never silently dropped — see [cli.md](./cli.md) for how ignored commits appear in human/JSON/SARIF output).
+Git writes its own messages for merges, reverts, and autosquash commits. Those never follow the conventional format, so by default commit-sentinel **ignores** them on every preset but [`hardened`](#the-hardened-preset-ignores-only-real-merges): validation short-circuits to valid without running any rule, and the commit is reported as ignored (never silently dropped — see [cli.md](./cli.md) for how ignored commits appear in human/JSON/SARIF output).
 
 The built-in patterns are conservative — only git's exact productions match, case-sensitively, anchored at the start of the first line:
 
@@ -127,7 +127,8 @@ Two config fields control the behavior:
 ```typescript
 export default defineConfig({
   extends: 'conventional',
-  // Disable the built-in patterns (default: true)
+  // false disables all built-in patterns, true keeps all of them.
+  // Without it the preset decides: hardened keeps only merges.
   defaultIgnores: false,
   // Custom predicates, additive to the defaults. The function name is
   // reported as ValidationReport.ignoredBy ('custom' when anonymous).
@@ -137,11 +138,28 @@ export default defineConfig({
 
 A custom predicate whose name collides with a built-in pattern name (`merge`, `revert`, `fixup`, `squash`, `amend`) — or with another custom predicate's name — fails at config load, same convention as plugin rule names, so `ignoredBy` always identifies exactly one entry.
 
+### The hardened preset ignores only real merges
+
+An ignored commit skips every rule, and anyone can type a message git would have written: an unsigned `fixup! x` would pass every check. The `hardened` preset therefore keeps only the `merge` pattern:
+
+| Message | `hardened` | Other presets |
+|---------|------------|---------------|
+| `Merge branch '…'` on a commit with two or more parents | ignored | ignored |
+| `Merge branch '…'` on a commit with one parent | checked | ignored |
+| `Merge branch '…'` without a commit (`--file`, `--stdin`, `--message`) | ignored | ignored |
+| `Revert "…"`, `Reapply "…"`, `fixup! …`, `squash! …`, `amend! …` | checked | ignored |
+
+In practice, squash `fixup!` commits before the check runs (`git rebase -i --autosquash`), and give a revert a proper message, e.g. `revert(api): drop the new endpoint` with a body, a reference and a sign-off. A `commit-msg` hook also rejects `git commit --fixup`; add `--no-verify` to skip the hook. Git does not run that hook for `git revert`, so a default revert message is only caught when the commit is checked, e.g. in CI. The hook runs before the commit exists, so for merges it goes by the message.
+
+Set `defaultIgnores: true` to ignore all the patterns on `hardened` as well.
+
+> **Upgrading:** up to 0.6.0, `hardened` ignored the same messages as the other presets. Set `defaultIgnores: true` to keep that behavior.
+
 **Range mode:** ignored commits in a `--range`/`--base` run still produce a (valid, ignored) report entry and still count for range-scoped rules like `max-commits` — ignoring exempts a commit from per-commit message rules, not from range accounting. Merge commits never appear in ranges at all (`git log --no-merges`).
 
 **Library use:** `ResolvedConfig.ignores` carries the resolved list. Hand-built configs without an `ignores` key fall back to the built-in defaults (mirroring the `ruleRegistry` fallback); pass `ignores: []` to disable ignoring entirely.
 
-> **Security note:** an ignored commit skips *all* rules, including `agent-attribution` in the hardened preset — attribution footers inside a `fixup!` or `Revert "…"` commit are not scanned. Ignored commits are always visible in the output (`ignored`/`ignoredBy` in JSON, an `ℹ Ignored …` line in human output), so CI logs show them; set `defaultIgnores: false` if your policy requires validating every commit.
+> **Security note:** an ignored commit skips *all* rules, `signed` and `agent-attribution` included — on every preset but `hardened`, attribution footers inside a `fixup!` or `Revert "…"` commit are not scanned. Ignored commits are always visible in the output (`ignored`/`ignoredBy` in JSON, an `ℹ Ignored …` line in human output), so CI logs show them; use `hardened` or set `defaultIgnores: false` if your policy requires validating every commit. With `false`, merge commits are checked too, so a `commit-msg` hook rejects a plain `git merge`.
 
 ## Severity levels
 

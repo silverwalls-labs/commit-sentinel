@@ -508,7 +508,7 @@ describe('CLI e2e git-generated commits (issue #24 acceptance)', () => {
 
   const gitRevertHead = () => gitIn(dir, ['revert', '--no-edit', 'HEAD']);
 
-  for (const preset of ['strict', 'conventional', 'angular', 'hardened']) {
+  for (const preset of ['strict', 'conventional', 'angular']) {
     it(`accepts a real git revert on --commit HEAD with the ${preset} preset`, async () => {
       await commitFileIn(dir, 'a.txt', 'one\n', 'feat(core): add file\n\nAdd the fixture file.');
       await gitRevertHead();
@@ -521,6 +521,34 @@ describe('CLI e2e git-generated commits (issue #24 acceptance)', () => {
       assert.match(result.stdout, /Ignored revert commit message: Revert "feat\(core\): add file"/);
     });
   }
+
+  it('rejects a real git revert on --commit HEAD with the hardened preset', async () => {
+    await commitFileIn(dir, 'a.txt', 'one\n', 'feat(core): add file\n\nAdd the fixture file.');
+    await gitRevertHead();
+
+    const result = await runCli(['--commit', 'HEAD', '--preset', 'hardened']);
+    assert.equal(result.exitCode, 2);
+    assert.match(result.stderr, /\[format\]/);
+  });
+
+  it('accepts a real merge commit with the hardened preset', async () => {
+    await commitMergeHistory(dir);
+
+    const result = await runCli(['--commit', 'HEAD', '--preset', 'hardened']);
+    assert.equal(result.exitCode, 0);
+    assert.match(result.stdout, /Ignored merge commit message: Merge branch 'side'/);
+  });
+
+  it('rejects an ordinary commit with a merge message with the hardened preset', async () => {
+    await commitIn(dir, 'feat: first feature');
+    await commitIn(dir, "Merge branch 'side'");
+
+    for (const source of [['--commit', 'HEAD'], ['--base', 'HEAD~1']]) {
+      const result = await runCli([...source, '--preset', 'hardened']);
+      assert.equal(result.exitCode, 2, source.join(' '));
+      assert.match(result.stderr, /\[signed\]/);
+    }
+  });
 
   it('accepts a real merge commit on the default --commit HEAD path', async () => {
     await commitMergeHistory(dir);
