@@ -14,6 +14,8 @@
  * @module
  */
 
+import type { GitMeta } from './git.ts';
+
 /** A user-supplied ignore predicate — receives the full raw commit message. */
 export type IgnorePredicate = (message: string) => boolean;
 
@@ -23,6 +25,12 @@ export interface ResolvedIgnore {
   name: string;
   /** Returns `true` when the message should skip validation entirely. */
   test: IgnorePredicate;
+  /**
+   * `true` when a matching message is not enough: the commit must also have
+   * two or more parents. Without git metadata — e.g. in a `commit-msg` hook,
+   * where the commit does not exist yet — the message decides alone.
+   */
+  mergesOnly?: boolean;
 }
 
 /** Extract the first line of a message (git never generates multi-line headers). */
@@ -34,6 +42,12 @@ function firstLine(message: string): string {
 function headerIgnore(name: string, re: RegExp): ResolvedIgnore {
   return { name, test: (message) => re.test(firstLine(message)) };
 }
+
+/** Matches the messages git and GitHub write for merge commits. */
+const mergeIgnore = headerIgnore(
+  'merge',
+  /^Merge (?:(?:remote-tracking )?branch(?:es)? '|tag '|commit '|pull request #\d+ from )/,
+);
 
 /**
  * Built-in ignore patterns for git-generated commit messages.
@@ -51,15 +65,27 @@ function headerIgnore(name: string, re: RegExp): ResolvedIgnore {
  * prose like `Merge branch protection rules` or `Revert "flag" rollout` is
  * still validated.
  *
- * Disable via `defaultIgnores: false` in the config; add custom predicates
- * via `ignores`.
+ * On by default on every preset but `hardened`, which keeps only `merge`, and
+ * only for commits with two or more parents. Disable via
+ * `defaultIgnores: false` in the config; add custom predicates via `ignores`.
  */
 export const defaultIgnores: ReadonlyArray<ResolvedIgnore> = [
-  headerIgnore('merge', /^Merge (?:(?:remote-tracking )?branch(?:es)? '|tag '|commit '|pull request #\d+ from )/),
+  mergeIgnore,
   headerIgnore('revert', /^(?:Revert|Reapply) ".*"$/),
   headerIgnore('fixup', /^fixup! /),
   headerIgnore('squash', /^squash! /),
   headerIgnore('amend', /^amend! /),
+];
+
+/**
+ * The ignores of the `hardened` preset: merge commits only, and only real ones.
+ *
+ * An ignored commit skips every rule, and anyone can type a message git would
+ * have written. With the full {@link defaultIgnores} an unsigned `fixup! x`
+ * would pass the strictest preset.
+ */
+export const hardenedIgnores: ReadonlyArray<ResolvedIgnore> = [
+  { ...mergeIgnore, mergesOnly: true },
 ];
 
 const builtinIgnoreNames = new Set(defaultIgnores.map((ignore) => ignore.name));
@@ -67,11 +93,12 @@ const builtinIgnoreNames = new Set(defaultIgnores.map((ignore) => ignore.name));
 /**
  * Combine the built-in ignores with user-supplied predicates.
  *
- * @param defaultIgnoresEnabled - `false` drops the built-in patterns; `true`
- * or `undefined` keeps them.
+ * @param defaultIgnoresEnabled - `false` drops the built-in patterns, `true`
+ * keeps all of them, and `undefined` leaves the choice to the preset.
  * @param custom - Custom predicates, appended after the defaults. Each is
  * named after its function name, falling back to `"custom"` for anonymous
  * functions.
+ * @param presetIgnores - The built-in patterns the preset keeps.
  * @returns The resolved ignore list (empty when defaults are disabled and no
  * custom predicates are given).
  * @throws When a custom predicate's name collides with a built-in pattern
@@ -80,8 +107,11 @@ const builtinIgnoreNames = new Set(defaultIgnores.map((ignore) => ignore.name));
 export function resolveIgnores(
   defaultIgnoresEnabled: boolean | undefined,
   custom: ReadonlyArray<IgnorePredicate> | undefined,
+  presetIgnores: ReadonlyArray<ResolvedIgnore> = defaultIgnores,
 ): ReadonlyArray<ResolvedIgnore> {
-  const resolved: ResolvedIgnore[] = defaultIgnoresEnabled === false ? [] : [...defaultIgnores];
+  const resolved: ResolvedIgnore[] = [];
+  if (defaultIgnoresEnabled === undefined) resolved.push(...presetIgnores);
+  if (defaultIgnoresEnabled === true) resolved.push(...defaultIgnores);
   const customNames = new Set<string>();
   for (const predicate of custom ?? []) {
     const name = predicate.name !== '' ? predicate.name : 'custom';
@@ -106,13 +136,16 @@ export function resolveIgnores(
  *
  * @param message - The raw commit message.
  * @param ignores - The resolved ignore list to test against, in order.
+ * @param git - Git metadata for the commit, or `null` for message-only validation.
  * @returns The name of the first matching entry, or `null` when none match.
  */
 export function findIgnoreMatch(
   message: string,
   ignores: ReadonlyArray<ResolvedIgnore>,
+  git: GitMeta | null = null,
 ): string | null {
   for (const ignore of ignores) {
+    if (ignore.mergesOnly && git?.merge === false) continue;
     if (ignore.test(message)) return ignore.name;
   }
   return null;

@@ -1,4 +1,5 @@
 import type { RuleConfig } from '../rules/types.ts';
+import { defaultIgnores, hardenedIgnores, type ResolvedIgnore } from '../ignores.ts';
 
 /** A preset is a named collection of default rule configurations. */
 export type Preset = Record<string, RuleConfig>;
@@ -60,6 +61,9 @@ export const angular: Preset = {
  * and `scope-pattern` allow any scope, `message-pattern` accepts any
  * message, and `author-email`, `author-name` and `committer-email` match
  * any value until their options are overridden.
+ *
+ * It also ignores fewer commits than the other presets — see
+ * {@link getPresetIgnores}.
  */
 export const hardened: Preset = {
   'format': 'error',
@@ -110,4 +114,15 @@ export function getPreset(name: string): Preset {
     );
   }
   return presets[name]!;
+}
+
+/**
+ * The built-in ignore patterns a preset keeps when the config does not set
+ * `defaultIgnores`. Separate from {@link Preset}, which holds only rules.
+ *
+ * @param name - The name of a built-in preset.
+ * @returns All default patterns, or only real merges for `"hardened"`.
+ */
+export function getPresetIgnores(name: string): ReadonlyArray<ResolvedIgnore> {
+  return name === 'hardened' ? hardenedIgnores : defaultIgnores;
 }

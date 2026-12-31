@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { getPreset, strict, conventional, angular, hardened } from '../../../src/config/presets.ts';
+import { getPreset, getPresetIgnores, strict, conventional, angular, hardened } from '../../../src/config/presets.ts';
+import { defaultIgnores, hardenedIgnores } from '../../../src/ignores.ts';
 import { builtinRules } from '../../../src/rules/registry.ts';
 
 describe('presets', () => {
@@ -109,6 +110,13 @@ describe('presets', () => {
       const severity = Array.isArray(config) ? config[0] : config;
       assert.equal(severity, 'error', `rule ${name} should be error`);
     }
+  });
+
+  it('only the hardened preset narrows the default ignores', () => {
+    for (const name of ['strict', 'conventional', 'angular']) {
+      assert.equal(getPresetIgnores(name), defaultIgnores, `preset ${name}`);
+    }
+    assert.equal(getPresetIgnores('hardened'), hardenedIgnores);
   });
 
   it('getPreset returns known preset', () => {

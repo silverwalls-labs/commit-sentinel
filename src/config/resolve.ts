@@ -33,6 +33,7 @@ export interface ResolvedConfig {
 export function resolveConfig(
   userConfig: UserConfig,
   preset: Record<string, RuleConfig>,
+  presetIgnores?: ReadonlyArray<ResolvedIgnore>,
 ): ResolvedConfig {
   const plugins = userConfig.plugins ?? [];
   const ruleRegistry = buildRegistry(plugins);
@@ -72,7 +73,7 @@ export function resolveConfig(
   validateAllRuleOptions(rules, ruleRegistry);
 
   validateIgnoresConfig(userConfig);
-  const ignores = resolveIgnores(userConfig.defaultIgnores, userConfig.ignores);
+  const ignores = resolveIgnores(userConfig.defaultIgnores, userConfig.ignores, presetIgnores);
 
   return { rules, ruleRegistry, ignores };
 }

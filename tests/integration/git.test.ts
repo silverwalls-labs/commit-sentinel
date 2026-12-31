@@ -403,6 +403,22 @@ describe('merge commits in ranges', () => {
     assert.deepEqual([...headers].sort(), ['feat: second feature', 'feat: side feature']);
   });
 
+  it('readGitMeta tells a merge commit from the others', async () => {
+    assert.equal((await readGitMeta('HEAD')).merge, true);
+    assert.equal((await readGitMeta('HEAD^1')).merge, false);
+    assert.equal((await readGitMeta('HEAD~2')).merge, false);
+  });
+
+  it('readGitMeta detects a merge commit whose parents a shallow clone cut', async () => {
+    await gitIn(dir, ['clone', '-q', '--depth', '1', `file://${dir}`, 'shallow']);
+    const shallow = join(dir, 'shallow');
+    const { stdout: parents } = await gitIn(shallow, ['log', '-1', '--format=%P']);
+    assert.equal(parents.trim(), '', 'git log must not see the parents, or this proves nothing');
+
+    process.chdir(shallow);
+    assert.equal((await readGitMeta('HEAD')).merge, true);
+  });
+
   it('readCommitsInRange excludes merge commits', async () => {
     const records = await readCommitsInRange('HEAD~2..HEAD');
     assert.deepEqual(records.map((r) => r.sha), await listCommitsInRange('HEAD~2..HEAD'));

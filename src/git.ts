@@ -83,6 +83,20 @@ export interface GitMeta {
    * same reason as `signature`.
    */
   committerEmail?: string;
+  /**
+   * `true` when the commit has two or more parents, read from its own header.
+   * Optional for the same reason as `signature`: when absent, an ignore
+   * pattern for merges goes by the message alone.
+   */
+  merge?: boolean;
+}
+
+/** What {@link parseCommitHeaders} reads from a commit's own header. */
+export interface CommitHeader {
+  /** `true` when the header carries a signature (GPG or SSH). */
+  signed: boolean;
+  /** `true` when the header names two or more parents. */
+  merge: boolean;
 }
 
 /**
@@ -126,7 +140,7 @@ export function signatureStatus(
 
 /**
  * Parse `git rev-list --header` output into a map of commit sha → signature
- * presence.
+ * presence and merge status.
  *
  * Each record is the bare sha on the first line, then the raw commit, ended
  * by a NUL byte. Only the part before the first blank line is searched for a
@@ -135,12 +149,15 @@ export function signatureStatus(
  * neither can be mistaken for the commit's own header. Presence read this way
  * is independent of the tools or keys installed where git runs.
  *
+ * Parents are counted in the same part. Unlike `git log --format=%P`, the raw
+ * header still names them where a shallow clone cut the history.
+ *
  * @param stdout - The raw `git rev-list --header` output (may be empty).
- * @returns A map from full sha to whether the commit carries a signature.
+ * @returns A map from full sha to the commit's {@link CommitHeader}.
  * @throws When a record is malformed.
  */
-export function parseSignatureHeaders(stdout: string): Map<string, boolean> {
-  const headers = new Map<string, boolean>();
+export function parseCommitHeaders(stdout: string): Map<string, CommitHeader> {
+  const headers = new Map<string, CommitHeader>();
   const records = stdout.split('\u0000');
   // Every record ends with a NUL, so the split leaves a trailing empty item.
   if (records.pop() !== '') {
@@ -152,7 +169,11 @@ export function parseSignatureHeaders(stdout: string): Map<string, boolean> {
       throw new Error('Unexpected git rev-list output: malformed commit record.');
     }
     const headerPart = match[2]!.split('\n\n')[0]!;
-    headers.set(match[1]!, /^gpgsig(?:-sha256)? /m.test(headerPart));
+    headers.set(match[1]!, {
+      signed: /^gpgsig(?:-sha256)? /m.test(headerPart),
+      // Git writes the parent lines next to each other.
+      merge: /^parent .+\nparent /m.test(headerPart),
+    });
   }
   return headers;
 }
@@ -214,10 +235,10 @@ export function parseGitMeta(present: boolean, stdout: string): GitMeta {
 }
 
 /**
- * Read git metadata (author name and email, committer email, signing status)
- * for a commit.
+ * Read git metadata (author name and email, committer email, signing status,
+ * merge status) for a commit.
  *
- * Signature **presence** comes from the commit's own header
+ * Signature **presence** and merge status come from the commit's own header
  * (`git rev-list --header`), so a signature is detected whatever tools or
  * keys are installed; the verification **state** comes from `git log`
  * (`%G?`, `%GK`, `%GG`). The sha is taken from the header output and passed
@@ -233,13 +254,12 @@ export function parseGitMeta(present: boolean, stdout: string): GitMeta {
 export async function readGitMeta(ref = 'HEAD'): Promise<GitMeta> {
   assertSafeRef(ref);
   const headerOutput = await runGit(['rev-list', '--header', '--max-count=1', ref, '--']);
-  const headers = parseSignatureHeaders(headerOutput);
-  const sha = headers.keys().next().value!;
+  const [sha, header] = parseCommitHeaders(headerOutput).entries().next().value!;
   // -1: without it, %GG would also hold the verifier output of every
   // ancestor. --no-show-signature: a user-level `log.showsignature=true`
   // would prepend signature-verification text to stdout, shifting the fields.
   const stdout = await runGit(['log', '-1', '--no-show-signature', `--format=${SINGLE_FORMAT}`, sha, '--']);
-  return parseGitMeta(headers.get(sha)!, stdout);
+  return { ...parseGitMeta(header.signed, stdout), merge: header.merge };
 }
 
 /**
@@ -281,7 +301,7 @@ export interface CommitRecord {
   meta: GitMeta;
 }
 
-/** One commit's state output from a range, before signature presence is joined in. */
+/** One commit's state output from a range, before its header is joined in. */
 export interface CommitState {
   /** Full commit SHA — 40 hex characters (sha1) or 64 (sha256). */
   sha: string;
@@ -311,8 +331,8 @@ const RECORD_HEAD = new RegExp(
 
 /**
  * Parse raw `git log --format=%x00%H%n%ae%n%an%n%ce%n%G?%n%GK%n%GG%x00%B` output into
- * per-commit state — it knows nothing about signature presence (see
- * {@link joinCommitRecords}).
+ * per-commit state — it knows nothing about signature presence or parents
+ * (see {@link joinCommitRecords}).
  *
  * Git refuses NUL bytes in commit messages, so `\0` is a safe record
  * delimiter; hand-crafted objects that violate that invariant fail loudly
@@ -353,18 +373,18 @@ export function parseCommitRecords(stdout: string): CommitState[] {
 }
 
 /**
- * Join per-commit state with signature presence by sha, producing
- * {@link CommitRecord}s with `signed` and `signature` set.
+ * Join per-commit state with the commit headers by sha, producing
+ * {@link CommitRecord}s with `signed`, `signature` and `merge` set.
  *
  * @param records - The state items from {@link parseCommitRecords}.
- * @param headers - The presence map from {@link parseSignatureHeaders}.
+ * @param headers - The header map from {@link parseCommitHeaders}.
  * @returns One {@link CommitRecord} per state item, in order.
  * @throws When a sha appears in only one of the two outputs — the range
  *   changed while it was read, and no commit may be treated as unsigned.
  */
 export function joinCommitRecords(
   records: CommitState[],
-  headers: Map<string, boolean>,
+  headers: Map<string, CommitHeader>,
 ): CommitRecord[] {
   const shas = new Set(records.map((record) => record.sha));
   for (const sha of headers.keys()) {
@@ -375,8 +395,8 @@ export function joinCommitRecords(
     }
   }
   return records.map((record) => {
-    const present = headers.get(record.sha);
-    if (present === undefined) {
+    const header = headers.get(record.sha);
+    if (header === undefined) {
       throw new Error(
         `Git range changed while it was read: commit ${record.sha} has a state record but no header record.`,
       );
@@ -386,10 +406,11 @@ export function joinCommitRecords(
       message: record.message,
       meta: {
         authorEmail: record.authorEmail,
-        signed: present,
-        signature: signatureStatus(present, record.code, record.key, record.output),
+        signed: header.signed,
+        signature: signatureStatus(header.signed, record.code, record.key, record.output),
         authorName: record.authorName,
         committerEmail: record.committerEmail,
+        merge: header.merge,
       },
     };
   });
@@ -400,7 +421,7 @@ export function joinCommitRecords(
  * message, and metadata per commit.
  *
  * Two commands run in parallel and are joined by sha: `git rev-list --header`
- * for signature presence (from each commit's own header) and `git log` for
+ * for signature presence and parents (from each commit's own header) and `git log` for
  * the message and verification state. A sha present in only one output means
  * the range changed while it was read and throws.
  *
@@ -421,7 +442,7 @@ export async function readCommitsInRange(range: string): Promise<CommitRecord[]>
   ]);
   return joinCommitRecords(
     parseCommitRecords(stateOutput),
-    parseSignatureHeaders(headerOutput),
+    parseCommitHeaders(headerOutput),
   );
 }
 

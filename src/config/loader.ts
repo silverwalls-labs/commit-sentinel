@@ -1,6 +1,6 @@
 import type { UserConfig } from './define-config.ts';
 import { loadConfigFile } from '../config-file/index.ts';
-import { getPreset, strict } from './presets.ts';
+import { getPreset, getPresetIgnores } from './presets.ts';
 import { type ResolvedConfig, resolveConfig } from './resolve.ts';
 
 /** The tool name: the `package.json` field and the `commit-sentinel.config.*` prefix. */
@@ -56,7 +56,11 @@ export async function loadConfig(
   if (loaded === null || loaded.config === undefined) {
     // No config file, or a module without a default export: the fallback
     // preset applies and no configPath is recorded.
-    return resolveConfig({ extends: undefined, rules: undefined }, fallback);
+    return resolveConfig(
+      { extends: undefined, rules: undefined },
+      fallback,
+      getPresetIgnores(fallbackPreset),
+    );
   }
 
   const config: unknown = loaded.config;
@@ -66,7 +70,7 @@ export async function loadConfig(
   }
 
   const userConfig = config as UserConfig;
-  const presetName = userConfig.extends;
-  const preset = presetName ? getPreset(presetName) : strict;
-  return { ...resolveConfig(userConfig, preset), configPath: loaded.path };
+  const presetName = userConfig.extends || 'strict';
+  const resolved = resolveConfig(userConfig, getPreset(presetName), getPresetIgnores(presetName));
+  return { ...resolved, configPath: loaded.path };
 }

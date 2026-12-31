@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../../src/config/loader.ts';
-import { defaultIgnores } from '../../src/ignores.ts';
+import { defaultIgnores, hardenedIgnores } from '../../src/ignores.ts';
 import { validate } from '../../src/runner.ts';
 import { INDEX_URL } from '../helpers/index-url.ts';
 import { hasAbove, useTempDir } from '../helpers/temp-dir.ts';
@@ -682,6 +682,32 @@ describe('loadConfig', () => {
       await writeFile(
         join(dir, 'commit-sentinel.config.ts'),
         `export default { extends: 'conventional' };`,
+      );
+      const config = await loadConfig(dir);
+      assert.deepEqual(config.ignores, defaultIgnores);
+    });
+
+    it('resolves only real merges when the config extends hardened', async () => {
+      await writeFile(join(dir, 'commit-sentinel.config.json'), '{ "extends": "hardened" }');
+      const config = await loadConfig(dir);
+      assert.deepEqual(config.ignores, hardenedIgnores);
+    });
+
+    it('resolves only real merges when hardened is the fallback preset', async () => {
+      const config = await loadConfig(dir, undefined, 'hardened');
+      assert.deepEqual(config.ignores, hardenedIgnores);
+    });
+
+    it('takes the ignores from the config file, not from the fallback preset', async () => {
+      await writeFile(join(dir, 'commit-sentinel.config.json'), '{ "extends": "strict" }');
+      const config = await loadConfig(dir, undefined, 'hardened');
+      assert.deepEqual(config.ignores, defaultIgnores);
+    });
+
+    it('restores all the defaults on hardened for defaultIgnores: true', async () => {
+      await writeFile(
+        join(dir, 'commit-sentinel.config.json'),
+        '{ "extends": "hardened", "defaultIgnores": true }',
       );
       const config = await loadConfig(dir);
       assert.deepEqual(config.ignores, defaultIgnores);
