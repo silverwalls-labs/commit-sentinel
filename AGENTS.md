@@ -14,8 +14,9 @@ CLI tool and library to validate git commit messages against configurable rules.
 ## Architecture
 
 ```
-commit-sentinel.config.ts (user config)
-  → config/loader.ts (import() + preset merge + plugins registry)
+commit-sentinel.config.ts / .js / .json or the package.json field (user config)
+  → config-file/ (find + read, stand-alone)
+  → config/loader.ts (loadConfigFile + preset merge + plugins registry)
     → runner.ts (orchestrator)
       → parser.ts (message → ParsedCommit)
       → rules/*.ts (each implements Rule interface via defineRule())
@@ -27,7 +28,8 @@ commit-sentinel.config.ts (user config)
 - **Rules are pure functions** — `defineRule<Options>()` provides type inference
 - **Git-metadata rules** (`author-email`, `author-name`, `committer-email`, `signed`) declare `requiresGit: true` and are skipped when git metadata is unavailable
 - **PR descriptions:** `validatePrBody` in `src/runner.ts` runs only `agent-attribution` (no ignores, no git) for `--pr-body`; `src/cli.ts` exits 1 when the rule is off
-- **Config** loaded via native `import()` from `commit-sentinel.config.ts` — no config loaders
+- **Config** discovered in the `commit-sentinel` field of `package.json`, then `commit-sentinel.config.ts`, `.js`, `.json` (first found in a directory wins, nearest directory wins); modules via native `import()`, JSON parsed — no config loaders
+- **Config file:** `src/config-file/` finds and reads the config file and knows nothing about commits, rules, presets or the tool name (the name is a parameter). Stand-alone — imports only `node:` built-ins and its own files, enforced by `.oxlintrc.json` — because it will move out as its own npm package; the rest of the code imports only from its `index.ts`, and it is not exported from `src/index.ts` or `index.ts`
 - **Custom rules:** `plugins: Rule[]` in config, merged with builtins into `ResolvedConfig.ruleRegistry`; auto-enabled at `meta.defaultSeverity`, overridable via `rules`; name collisions and unknown rule names throw at load
 - **Presets:** strict (default), conventional, angular, hardened (all 27 rules at error)
 - **Init:** `src/init.ts` (`createConfigFile`) writes a starter config for `commit-sentinel init`; only `src/cli.ts` imports it — not exported from any index

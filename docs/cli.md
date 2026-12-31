@@ -20,7 +20,7 @@ Options:
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
       --pr-body <text>       Check a pull request description for AI credits (agent-attribution only)
-      --config <path>        Path to config file (default: nearest commit-sentinel.config.ts, searching upward)
+      --config <path>        Path to config file (default: nearest config, searching upward)
       --preset <name>        Preset for init, or when no config file is found: strict (default), conventional, angular, hardened
       --json                 Output results as JSON
       --sarif                Output results as SARIF 2.1.0
@@ -41,13 +41,15 @@ Examples:
   commit-sentinel hooks install
 ```
 
+`--config <path>` names the config file explicitly, resolved against the current working directory: `package.json` means its `commit-sentinel` field, any other `.json` file is parsed as JSON, and everything else (`.ts`, `.js`, `.mjs`, `.cjs`, …) is imported. Without `--config`, the nearest config is searched upward — see [Where the config can live](./configuration.md#where-the-config-can-live).
+
 ## Init (`commit-sentinel init`)
 
 `commit-sentinel init [--preset <name>]` writes a starter `commit-sentinel.config.ts` in the current directory. `init` must be the first argument; every other invocation except `hooks` validates commits exactly as before.
 
 - **Preset:** defaults to `strict` — the same preset used when no config file applies, so running `init` alone never changes which commits pass. `--preset <name>` picks another built-in preset (`strict`, `conventional`, `angular`, `hardened`); an unknown name is an error listing the known names.
 - **Form:** the written file uses `export default` when the nearest `package.json` (walking upward) has `"type": "module"` or there is no `package.json` at all, and `module.exports =` otherwise — so Node can always load it. See [Which form to use](./configuration.md#which-form-to-use).
-- **Never overwrites:** if a config file already applies to the current directory (the same upward lookup validation uses), `init` stops, names that file, and writes nothing. An entry of any kind at the target path (file, directory, dangling symlink) also fails. There is no `--force`.
+- **Never overwrites:** if a config in any format already applies to the current directory (the same upward lookup validation uses), `init` stops, names that file, and writes nothing. An entry of any kind at the target path (file, directory, dangling symlink) also fails. There is no `--force`.
 - **Not interactive:** no hook installation, no install step, and no options other than `--preset` and `--help`.
 
 Exit codes: `0` on success — stdout carries `✔ Created <path> using the <name> preset.`, stderr is empty. `1` on any error — unknown preset, an existing config, an unreadable `package.json`, an unwritable location — with the message on stderr and stdout empty. `init --help` prints the full help and exits `0`.

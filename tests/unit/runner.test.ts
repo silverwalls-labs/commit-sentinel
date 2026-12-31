@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { validate, validatePrBody, validateRangeRules } from '../../src/runner.ts';
-import type { ResolvedConfig } from '../../src/config/loader.ts';
+import type { ResolvedConfig } from '../../src/config/resolve.ts';
 import type { Rule } from '../../src/rules/types.ts';
 import { builtinRules } from '../../src/rules/registry.ts';
 import { fakeCommits, minCommitsRule } from '../fixtures/range-rules.ts';

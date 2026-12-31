@@ -4,10 +4,12 @@ import type { IgnorePredicate } from '../ignores.ts';
 /**
  * User-facing configuration for commit-sentinel.
  *
- * Loaded from `commit-sentinel.config.ts`, discovered by walking up from the
- * current working directory (nearest config wins, stopping at the git
- * repository root). A config in the current working directory itself always
- * applies; configs in parent directories apply only inside a git repository.
+ * Loaded from the `commit-sentinel` field of `package.json`, or from
+ * `commit-sentinel.config.ts`, `.js`, or `.json` — the first one found in a
+ * directory wins, discovered by walking up from the current working directory
+ * (nearest directory wins, stopping at the git repository root). A config in
+ * the current working directory itself always applies; configs in parent
+ * directories apply only inside a git repository.
  *
  * @example
  * ```ts

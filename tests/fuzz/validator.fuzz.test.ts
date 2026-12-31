@@ -4,7 +4,7 @@ import * as fc from 'fast-check';
 import { validate, validatePrBody } from '../../src/runner.ts';
 import { cleanCommitMessage } from '../../src/cleanup.ts';
 import { parseCommit } from '../../src/parser.ts';
-import type { ResolvedConfig } from '../../src/config/loader.ts';
+import type { ResolvedConfig } from '../../src/config/resolve.ts';
 import type { ActiveSeverity } from '../../src/rules/types.ts';
 import { humanFormatter } from '../../src/formatters/human.ts';
 import { jsonFormatter } from '../../src/formatters/json.ts';

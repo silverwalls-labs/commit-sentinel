@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import { cleanCommitMessage } from './cleanup.ts';
 import { readCommitMessage, readGitMetaOrNull, readCommitsInRange } from './git.ts';
 import { loadConfig } from './config/loader.ts';
-import type { ResolvedConfig } from './config/loader.ts';
+import type { ResolvedConfig } from './config/resolve.ts';
 import { validate, validateRangeRules, validatePrBody } from './runner.ts';
 import type { ValidationReport } from './runner.ts';
 import type { RangeCommit } from './rules/types.ts';
@@ -34,7 +34,7 @@ Options:
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
       --pr-body <text>       Check a pull request description for AI credits (agent-attribution only)
-      --config <path>        Path to config file (default: nearest commit-sentinel.config.ts, searching upward)
+      --config <path>        Path to config file (default: nearest config, searching upward)
       --preset <name>        Preset for init, or when no config file is found: strict (default), conventional, angular, hardened
       --json                 Output results as JSON
       --sarif                Output results as SARIF 2.1.0
