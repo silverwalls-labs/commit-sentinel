@@ -13,12 +13,13 @@ export interface PatternOptions {
  *
  * @param ruleName - The rule identifier used in the problem message.
  * @param pattern - The regex source from the config.
+ * @param flags - Optional regex flags (e.g. `"im"`).
  * @returns The compiled RegExp, or the problem describing the failure.
  */
-export function compilePattern(ruleName: string, pattern: string): RegExp | RuleProblem {
+export function compilePattern(ruleName: string, pattern: string, flags?: string): RegExp | RuleProblem {
   try {
     // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-    return new RegExp(pattern);
+    return new RegExp(pattern, flags);
   } catch {
     return {
       message: `Invalid ${ruleName} pattern: "${pattern}".`,

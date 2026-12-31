@@ -1,5 +1,5 @@
 import { dirname, join, resolve } from 'node:path';
-import { isFile, readJsonFile } from './files.ts';
+import { isFile, isObject, readJsonFile } from './files.ts';
 
 /**
  * Whether Node will load a `.ts` file in `dir` as an ES module, decided by the
@@ -17,14 +17,10 @@ export async function usesEsModuleSyntax(dir: string): Promise<boolean> {
   if (packageJson === null) return true;
   try {
     const parsed = await readJsonFile(packageJson);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    if (!isObject(parsed) || (parsed.type !== undefined && typeof parsed.type !== 'string')) {
       throw new Error('expected an object with an optional string "type"');
     }
-    const type = (parsed as { type?: unknown }).type;
-    if (type !== undefined && typeof type !== 'string') {
-      throw new Error('expected an object with an optional string "type"');
-    }
-    return type === 'module';
+    return parsed.type === 'module';
   } catch (err) {
     // Node could not load any config under this package.json either.
     throw new Error(`Cannot read ${packageJson}: ${(err as Error).message}`);

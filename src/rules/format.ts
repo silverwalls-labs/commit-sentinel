@@ -1,4 +1,6 @@
 import { defineRule } from './define-rule.ts';
+import { hasTextBelowHeader } from '../parser.ts';
+import type { RuleProblem } from './types.ts';
 
 export const formatRule = defineRule({
   meta: {
@@ -18,7 +20,7 @@ export const formatRule = defineRule({
       ];
     }
 
-    const problems: { message: string; suggestion?: string }[] = [];
+    const problems: RuleProblem[] = [];
 
     // Check for proper colon-space separator (not colon-tab or colon-only)
     const afterType = commit.scope !== null
@@ -42,14 +44,11 @@ export const formatRule = defineRule({
     }
 
     // Check for blank line between header and body
-    if (commit.body !== null) {
-      const lines = commit.raw.split(/\r?\n/);
-      if (lines.length > 1 && lines[1]!.trim() !== '') {
-        problems.push({
-          message: 'Body must be separated from the header by a blank line.',
-          suggestion: 'Add a blank line after the header.',
-        });
-      }
+    if (commit.body !== null && hasTextBelowHeader(commit.raw)) {
+      problems.push({
+        message: 'Body must be separated from the header by a blank line.',
+        suggestion: 'Add a blank line after the header.',
+      });
     }
 
     return problems;

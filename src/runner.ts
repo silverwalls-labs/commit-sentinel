@@ -59,6 +59,17 @@ export interface ValidationReport {
 }
 
 /**
+ * Count the problems of one severity across per-rule results.
+ */
+function countProblems(results: readonly RuleResult[], severity: ActiveSeverity): number {
+  let count = 0;
+  for (const result of results) {
+    if (result.severity === severity) count += result.problems.length;
+  }
+  return count;
+}
+
+/**
  * Validate a commit message against a resolved configuration.
  *
  * Pipeline: parse → iterate enabled rules → collect problems → build report.
@@ -104,8 +115,6 @@ export function validate(
   const registry = config.ruleRegistry ?? builtinRules;
   const results: RuleResult[] = [];
   const skippedGitRules: string[] = [];
-  let errorCount = 0;
-  let warningCount = 0;
 
   for (const [ruleName, entry] of Object.entries(config.rules)) {
     const rule = registry.get(ruleName);
@@ -124,13 +133,11 @@ export function validate(
 
     if (problems.length > 0) {
       results.push({ ruleName, severity: entry.severity, problems });
-      if (entry.severity === 'error') {
-        errorCount += problems.length;
-      } else {
-        warningCount += problems.length;
-      }
     }
   }
+
+  const errorCount = countProblems(results, 'error');
+  const warningCount = countProblems(results, 'warn');
 
   return {
     valid: errorCount === 0,
@@ -164,8 +171,6 @@ export function validateRangeRules(
 ): ValidationReport | null {
   const registry = config.ruleRegistry ?? builtinRules;
   const results: RuleResult[] = [];
-  let errorCount = 0;
-  let warningCount = 0;
 
   for (const [ruleName, entry] of Object.entries(config.rules)) {
     const rule = registry.get(ruleName);
@@ -180,14 +185,12 @@ export function validateRangeRules(
     if (problems.length === 0) continue;
 
     results.push({ ruleName, severity: entry.severity, problems });
-    if (entry.severity === 'error') {
-      errorCount += problems.length;
-    } else {
-      warningCount += problems.length;
-    }
   }
 
   if (results.length === 0) return null;
+
+  const errorCount = countProblems(results, 'error');
+  const warningCount = countProblems(results, 'warn');
 
   return {
     valid: errorCount === 0,

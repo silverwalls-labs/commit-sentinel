@@ -1,4 +1,5 @@
 import { defineRule } from './define-rule.ts';
+import { footerText } from '../parser.ts';
 import { checkPatternOption, compilePattern, type PatternOptions } from './pattern.ts';
 
 /** GitHub-style issue reference: `#42`, `(#42)` — but not `abc#42` or `#42abc`. */
@@ -22,10 +23,8 @@ export const referencesRequiredRule = defineRule<PatternOptions>({
 
     if (re.test(commit.header)) return [];
 
-    // Reconstruct each footer line as written — `Fixes #42` parses to
-    // {token: 'Fixes', separator: ' #', value: '42'}.
     for (const footer of commit.footers) {
-      if (re.test(`${footer.token}${footer.separator}${footer.value}`)) {
+      if (re.test(footerText(footer))) {
         return [];
       }
     }

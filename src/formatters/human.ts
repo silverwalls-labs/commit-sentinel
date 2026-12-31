@@ -8,6 +8,7 @@
  */
 import type { ValidationReport } from '../runner.ts';
 import type { Formatter, FormatOptions } from './types.ts';
+import { headerText, sanitize } from './text.ts';
 
 /**
  * Detect whether ANSI colors should be used for output written to `stream`.
@@ -50,13 +51,11 @@ function style(text: string, format: string, color: boolean): string {
 }
 
 /**
- * Strip C0/C1 control characters except newline (`\n`) and carriage return
- * (`\r`) so that commit-controlled escape sequences cannot manipulate the
- * terminal display (F15).
+ * The informational line listing the rules skipped for missing git metadata.
  */
-export function sanitize(text: string): string {
-  // eslint-disable-next-line no-control-regex
-  return text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '');
+function skippedGitRulesLine(report: ValidationReport, color: boolean): string {
+  return style('ℹ', 'blue', color) +
+    ` Skipped git-metadata rules (not available): ${report.skippedGitRules.join(', ')}`;
 }
 
 /** Default terminal formatter with colored icons and suggestions. */
@@ -70,7 +69,7 @@ export const humanFormatter: Formatter = {
     if (quiet && report.valid) return '';
 
     if (report.ignored) {
-      const header = report.commit.header.length > 0 ? sanitize(report.commit.header) : '<empty>';
+      const header = sanitize(headerText(report.commit));
       // Tolerate hand-built reports without ignoredBy, like the header fallback.
       const label = report.ignoredBy ? `${sanitize(report.ignoredBy)} ` : '';
       return (
@@ -98,15 +97,12 @@ export const humanFormatter: Formatter = {
       }
       lines.push(style('✔', 'green', color) + ` Valid ${validTarget}`);
       if (report.skippedGitRules.length > 0) {
-        lines.push(
-          style('ℹ', 'blue', color) +
-            ` Skipped git-metadata rules (not available): ${report.skippedGitRules.join(', ')}`,
-        );
+        lines.push(skippedGitRulesLine(report, color));
       }
       return lines.join('\n') + '\n';
     }
 
-    const header = report.commit.header.length > 0 ? sanitize(report.commit.header) : '<empty>';
+    const header = sanitize(headerText(report.commit));
     const target = prBody ? 'pull request description' : (rangeLabel ?? `commit message: ${header}`);
     if (report.valid) {
       lines.push(style('✔', 'green', color) + ` Valid ${target}`);
@@ -135,10 +131,7 @@ export const humanFormatter: Formatter = {
     // The skipped-rules note is informational, so quiet drops it too.
     if (!quiet && report.skippedGitRules.length > 0) {
       lines.push('');
-      lines.push(
-        style('ℹ', 'blue', color) +
-          ` Skipped git-metadata rules (not available): ${report.skippedGitRules.join(', ')}`,
-      );
+      lines.push(skippedGitRulesLine(report, color));
     }
 
     lines.push('');

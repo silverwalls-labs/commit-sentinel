@@ -1,4 +1,7 @@
 import { defineRule } from './define-rule.ts';
+import { isStringArray } from './options.ts';
+import { compilePattern } from './pattern.ts';
+import type { RuleProblem } from './types.ts';
 
 interface AgentAttributionOptions {
   allow?: string[];
@@ -283,10 +286,6 @@ function matchLineAgents(line: string): string[] {
   return [...KNOWN_AGENTS.keys()].filter((id) => matched.has(id));
 }
 
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string');
-}
-
 export const agentAttributionRule = defineRule<AgentAttributionOptions>({
   meta: {
     name: 'agent-attribution',
@@ -296,7 +295,7 @@ export const agentAttributionRule = defineRule<AgentAttributionOptions>({
     defaultSeverity: 'error',
   },
   validateOptions(options) {
-    const problems: { message: string; suggestion?: string }[] = [];
+    const problems: RuleProblem[] = [];
 
     const allowValid = options.allow === undefined || isStringArray(options.allow);
     if (!allowValid) {
@@ -329,22 +328,15 @@ export const agentAttributionRule = defineRule<AgentAttributionOptions>({
 
     if (patternsValid && options.patterns !== undefined) {
       for (const patternStr of options.patterns) {
-        try {
-          // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-          new RegExp(patternStr, 'im');
-        } catch {
-          problems.push({
-            message: `Invalid agent-attribution pattern: "${patternStr}".`,
-            suggestion: 'Check the regex syntax in your config.',
-          });
-        }
+        const compiled = compilePattern('agent-attribution', patternStr, 'im');
+        if (!(compiled instanceof RegExp)) problems.push(compiled);
       }
     }
 
     return problems;
   },
   validate({ commit, options }) {
-    const problems: { message: string; suggestion?: string }[] = [];
+    const problems: RuleProblem[] = [];
     const allowSet = new Set(options.allow ?? []);
     const reported = new Set<string>();
 
@@ -364,15 +356,9 @@ export const agentAttributionRule = defineRule<AgentAttributionOptions>({
     }
 
     for (const patternStr of options.patterns ?? []) {
-      let re: RegExp;
-      try {
-        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-        re = new RegExp(patternStr, 'im');
-      } catch {
-        problems.push({
-          message: `Invalid agent-attribution pattern: "${patternStr}".`,
-          suggestion: 'Check the regex syntax in your config.',
-        });
+      const re = compilePattern('agent-attribution', patternStr, 'im');
+      if (!(re instanceof RegExp)) {
+        problems.push(re);
         continue;
       }
 

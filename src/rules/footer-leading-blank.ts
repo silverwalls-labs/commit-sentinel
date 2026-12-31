@@ -1,5 +1,6 @@
 import { defineRule } from './define-rule.ts';
-import { FOOTER_LINE_RE } from '../parser.ts';
+import { isStringArray } from './options.ts';
+import { FOOTER_LINE_RE, hasTextBelowHeader } from '../parser.ts';
 
 interface FooterLeadingBlankOptions {
   extraTokens?: string[];
@@ -25,10 +26,6 @@ const KNOWN_TRAILER_TOKENS: ReadonlySet<string> = new Set([
   'breaking change',
   'breaking-change',
 ]);
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string');
-}
 
 function isTrailerLike(line: string, extraTokens: ReadonlySet<string>): boolean {
   const match = FOOTER_LINE_RE.exec(line);
@@ -65,8 +62,7 @@ export const footerLeadingBlankRule = defineRule<FooterLeadingBlankOptions>({
       // Footers directly after the header: line 2 must be blank. It always
       // exists for parser-built commits (footers require a content line);
       // hand-built commits may lack it, in which case there is nothing to check.
-      const secondLine = commit.raw.split(/\r?\n/)[1];
-      if (secondLine !== undefined && secondLine.trim() !== '') {
+      if (hasTextBelowHeader(commit.raw)) {
         return [
           {
             message: 'Footers must be separated from the header by a blank line.',

@@ -48,6 +48,26 @@ const HEADER_RE = /^(?<type>[a-zA-Z]+)(?:\((?<scope>[^()\r\n]+)\))?(?<breaking>!
 /** Footer line shape: `Token: value` or `Token #value` (Conventional Commits rules 8–9). */
 export const FOOTER_LINE_RE = /^(?<token>BREAKING[ -]CHANGE|[\w-]+)(?<sep>: | #)(?<value>.*)$/;
 
+/** Whether the footer is a `BREAKING CHANGE` / `BREAKING-CHANGE` footer. */
+export function isBreakingFooter(footer: Footer): boolean {
+  return footer.token === 'BREAKING CHANGE' || footer.token === 'BREAKING-CHANGE';
+}
+
+/**
+ * The footer as written: `token + separator + value`. `Fixes #42` parses to
+ * `{ token: 'Fixes', separator: ' #', value: '42' }` and reads back as
+ * `Fixes #42`. The value may span several lines.
+ */
+export function footerText(footer: Footer): string {
+  return `${footer.token}${footer.separator}${footer.value}`;
+}
+
+/** Whether the raw message has non-blank text on the line below the header. */
+export function hasTextBelowHeader(raw: string): boolean {
+  const second = raw.split(/\r?\n/, 2)[1];
+  return second !== undefined && second.trim() !== '';
+}
+
 /**
  * Parse a raw commit message into its constituent parts.
  *
@@ -85,9 +105,7 @@ export function parseCommit(message: string): ParsedCommit {
 
   const { body, footers } = extractBodyAndFooters(lines.slice(1));
 
-  const hasBreakingFooter = footers.some(
-    (f) => f.token === 'BREAKING CHANGE' || f.token === 'BREAKING-CHANGE',
-  );
+  const hasBreakingFooter = footers.some(isBreakingFooter);
   const hasBreakingChange = breaking || hasBreakingFooter;
 
   return { raw, header, type, scope, breaking, hasBreakingChange, subject, body, footers };

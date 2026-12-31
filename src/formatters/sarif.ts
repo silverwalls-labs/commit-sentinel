@@ -20,6 +20,7 @@
 import type { ValidationReport } from '../runner.ts';
 import type { Formatter } from './types.ts';
 import { builtinRules } from '../rules/registry.ts';
+import { headerText } from './text.ts';
 import { VERSION } from '../version.ts';
 
 interface SarifReportingDescriptor {
@@ -61,106 +62,127 @@ interface SarifLog {
   runs: SarifRun[];
 }
 
+/** Build the run every log shares: the tool driver and the results. */
+function createRun(rules: SarifReportingDescriptor[], results: SarifResult[]): SarifRun {
+  return {
+    tool: {
+      driver: {
+        name: 'commit-sentinel',
+        version: VERSION,
+        rules,
+      },
+    },
+    results,
+  };
+}
+
+/**
+ * Build the SARIF run of one report: one `reportingDescriptor` per rule that
+ * produced results, one `result` per problem.
+ */
+function buildRun(report: ValidationReport): SarifRun {
+  const ruleDescriptors: SarifReportingDescriptor[] = [];
+  const ruleIndexMap = new Map<string, number>();
+
+  // Build rule descriptors from all rules that produced results
+  for (const result of report.results) {
+    if (!ruleIndexMap.has(result.ruleName)) {
+      const index = ruleDescriptors.length;
+      ruleIndexMap.set(result.ruleName, index);
+
+      const rule = builtinRules.get(result.ruleName);
+      ruleDescriptors.push({
+        id: result.ruleName,
+        shortDescription: {
+          text: rule?.meta.description ?? result.ruleName,
+        },
+      });
+    }
+  }
+
+  const results: SarifResult[] = [];
+  for (const result of report.results) {
+    const ruleIndex = ruleIndexMap.get(result.ruleName)!;
+    const level = result.severity === 'error' ? 'error' : 'warning';
+
+    for (const problem of result.problems) {
+      const locationMessage =
+        report.kind === 'range'
+          ? `range: ${report.range}`
+          : report.kind === 'pr-body'
+            ? 'pull request description'
+            : `commit: ${headerText(report.commit)}`;
+
+      const sarifResult: SarifResult = {
+        ruleId: result.ruleName,
+        ruleIndex,
+        level,
+        message: { text: problem.message },
+        locations: [
+          {
+            physicalLocation: {
+              artifactLocation: { uri: '', uriBaseId: '%SRCROOT%' },
+            },
+            message: { text: locationMessage },
+          },
+        ],
+      };
+
+      // Include commit identity when available (F13)
+      if (report.sha) {
+        sarifResult.properties = { commitSha: report.sha };
+        sarifResult.message = {
+          text: `[${report.sha.slice(0, 8)}] ${problem.message}`,
+        };
+      }
+
+      // Range-level reports carry the range instead of a commit SHA; prefix
+      // it into the message (unless a sha already prefixed it above) so the
+      // text alone identifies the finding's context.
+      if (report.range) {
+        sarifResult.properties = { ...sarifResult.properties, range: report.range };
+        if (!report.sha) {
+          sarifResult.message = {
+            text: `[range ${report.range}] ${problem.message}`,
+          };
+        }
+      }
+
+      results.push(sarifResult);
+    }
+  }
+
+  const run = createRun(ruleDescriptors, results);
+
+  // Ignored commits produce zero results; a run-level properties bag keeps
+  // the SARIF log self-describing about why.
+  if (report.ignored) {
+    run.properties = { ignored: true, ignoredBy: report.ignoredBy };
+    if (report.sha) {
+      run.properties.commitSha = report.sha;
+    }
+  }
+
+  return run;
+}
+
+/**
+ * Serialize reports as one SARIF log — one run per report, so consumers can
+ * identify which commit produced each finding. An empty list still yields
+ * one run without results, so that the log names the tool.
+ */
+export function formatSarifReports(reports: readonly ValidationReport[]): string {
+  const sarif: SarifLog = {
+    version: '2.1.0',
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    runs: reports.length === 0 ? [createRun([], [])] : reports.map((report) => buildRun(report)),
+  };
+  return JSON.stringify(sarif, null, 2) + '\n';
+}
+
 /** SARIF 2.1.0 formatter for static-analysis tool integration. */
 export const sarifFormatter: Formatter = {
   format(report: ValidationReport): string {
-    const ruleDescriptors: SarifReportingDescriptor[] = [];
-    const ruleIndexMap = new Map<string, number>();
-
-    // Build rule descriptors from all rules that produced results
-    for (const result of report.results) {
-      if (!ruleIndexMap.has(result.ruleName)) {
-        const index = ruleDescriptors.length;
-        ruleIndexMap.set(result.ruleName, index);
-
-        const rule = builtinRules.get(result.ruleName);
-        ruleDescriptors.push({
-          id: result.ruleName,
-          shortDescription: {
-            text: rule?.meta.description ?? result.ruleName,
-          },
-        });
-      }
-    }
-
-    const results: SarifResult[] = [];
-    for (const result of report.results) {
-      const ruleIndex = ruleIndexMap.get(result.ruleName)!;
-      const level = result.severity === 'error' ? 'error' : 'warning';
-
-      for (const problem of result.problems) {
-        const locationMessage =
-          report.kind === 'range'
-            ? `range: ${report.range}`
-            : report.kind === 'pr-body'
-              ? 'pull request description'
-              : `commit: ${report.commit.header || '<empty>'}`;
-
-        const sarifResult: SarifResult = {
-          ruleId: result.ruleName,
-          ruleIndex,
-          level,
-          message: { text: problem.message },
-          locations: [
-            {
-              physicalLocation: {
-                artifactLocation: { uri: '', uriBaseId: '%SRCROOT%' },
-              },
-              message: { text: locationMessage },
-            },
-          ],
-        };
-
-        // Include commit identity when available (F13)
-        if (report.sha) {
-          sarifResult.properties = { commitSha: report.sha };
-          sarifResult.message = {
-            text: `[${report.sha.slice(0, 8)}] ${problem.message}`,
-          };
-        }
-
-        // Range-level reports carry the range instead of a commit SHA; prefix
-        // it into the message (unless a sha already prefixed it above) so the
-        // text alone identifies the finding's context.
-        if (report.range) {
-          sarifResult.properties = { ...sarifResult.properties, range: report.range };
-          if (!report.sha) {
-            sarifResult.message = {
-              text: `[range ${report.range}] ${problem.message}`,
-            };
-          }
-        }
-
-        results.push(sarifResult);
-      }
-    }
-
-    const run: SarifRun = {
-      tool: {
-        driver: {
-          name: 'commit-sentinel',
-          version: VERSION,
-          rules: ruleDescriptors,
-        },
-      },
-      results,
-    };
-
-    // Ignored commits produce zero results; a run-level properties bag keeps
-    // the SARIF log self-describing about why.
-    if (report.ignored) {
-      run.properties = { ignored: true, ignoredBy: report.ignoredBy };
-      if (report.sha) {
-        run.properties.commitSha = report.sha;
-      }
-    }
-
-    const sarif: SarifLog = {
-      version: '2.1.0',
-      $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
-      runs: [run],
-    };
-
-    return JSON.stringify(sarif, null, 2) + '\n';
+    return formatSarifReports([report]);
   },
 };

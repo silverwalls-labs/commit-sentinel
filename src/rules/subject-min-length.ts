@@ -1,10 +1,7 @@
 import { defineRule } from './define-rule.ts';
+import { checkMinOption, type MinOptions } from './options.ts';
 
-interface SubjectMinLengthOptions {
-  min?: number;
-}
-
-export const subjectMinLengthRule = defineRule<SubjectMinLengthOptions>({
+export const subjectMinLengthRule = defineRule<MinOptions>({
   meta: {
     name: 'subject-min-length',
     description: 'Subject must meet the minimum length',
@@ -12,13 +9,7 @@ export const subjectMinLengthRule = defineRule<SubjectMinLengthOptions>({
     requiresGit: false,
     defaultSeverity: 'error',
   },
-  validateOptions(options) {
-    if (options.min === undefined) return [];
-    if (typeof options.min !== 'number' || !Number.isInteger(options.min) || options.min < 0) {
-      return [{ message: `"min" must be a non-negative integer, got: ${JSON.stringify(options.min)}.` }];
-    }
-    return [];
-  },
+  validateOptions: checkMinOption,
   validate({ commit, options }) {
     if (commit.subject === null) return [];
     const min = options.min ?? 1;

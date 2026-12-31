@@ -1,11 +1,9 @@
 import { defineRule } from './define-rule.ts';
+import { footerText } from '../parser.ts';
 import { lineExceedsMax } from './line-length.ts';
+import { checkMaxOption, type MaxOptions } from './options.ts';
 
-interface FooterMaxLineLengthOptions {
-  max?: number;
-}
-
-export const footerMaxLineLengthRule = defineRule<FooterMaxLineLengthOptions>({
+export const footerMaxLineLengthRule = defineRule<MaxOptions>({
   meta: {
     name: 'footer-max-line-length',
     description: 'Footer lines must not exceed the maximum length',
@@ -13,22 +11,13 @@ export const footerMaxLineLengthRule = defineRule<FooterMaxLineLengthOptions>({
     requiresGit: false,
     defaultSeverity: 'warn',
   },
-  validateOptions(options) {
-    if (options.max === undefined) return [];
-    if (typeof options.max !== 'number' || !Number.isInteger(options.max) || options.max < 1) {
-      return [{ message: `"max" must be a positive integer, got: ${JSON.stringify(options.max)}.` }];
-    }
-    return [];
-  },
+  validateOptions: checkMaxOption,
   validate({ commit, options }) {
     const max = options.max ?? 100;
     let violations = 0;
 
     for (const footer of commit.footers) {
-      // Reconstruct the physical first line exactly as written.
-      const [first, ...rest] = footer.value.split('\n');
-      if (lineExceedsMax(`${footer.token}${footer.separator}${first!}`, max)) violations++;
-      for (const line of rest) {
+      for (const line of footerText(footer).split('\n')) {
         if (lineExceedsMax(line, max)) violations++;
       }
     }

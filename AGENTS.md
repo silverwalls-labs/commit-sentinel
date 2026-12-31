@@ -36,6 +36,7 @@ commit-sentinel.config.ts / .js / .json or the package.json field (user config)
 - **Hooks:** `src/hooks.ts` (`installHook`, `uninstallHook`) writes and removes the `commit-msg` hook for `commit-sentinel hooks install|uninstall`; only `src/cli.ts` imports it — not exported from any index
 - **CI:** `src/ci.ts` (`detectCi`) reads the CI environment (GitHub Actions, GitLab CI) — pure, no git or cli imports; when no source is given and the job runs for a pull request, `src/cli.ts` checks `<base>..HEAD` after `inspectHistory` (`src/git.ts`) proves the history complete, and `src/formatters/github.ts` prints the `::error`/`::warning` annotations — all internal, exported from neither `src/index.ts` nor `index.ts`
 - **Version:** single source of truth in `src/version.ts` — must match `package.json` (checked by `scripts/check-version.ts`)
+- **Shared code:** option checks live in `src/rules/options.ts` and `src/rules/pattern.ts`, text shared by formatters in `src/formatters/text.ts`, and every git command goes through `runGit` in `src/git.ts`
 
 ## Test Categories
 

@@ -1,9 +1,6 @@
-import { execFile } from 'node:child_process';
 import { chmod, lstat, mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
+import { runGit } from './git.ts';
 
 /**
  * Whether `path` exists as a regular file. Deliberately private to this
@@ -72,11 +69,7 @@ interface HooksLocation {
 async function locateHooks(dir: string): Promise<HooksLocation> {
   let stdout: string;
   try {
-    ({ stdout } = await execFileAsync(
-      'git',
-      ['rev-parse', '--show-toplevel', '--git-common-dir', '--git-path', 'hooks'],
-      { cwd: dir },
-    ));
+    stdout = await runGit(['rev-parse', '--show-toplevel', '--git-common-dir', '--git-path', 'hooks'], dir);
   } catch (err) {
     const error = err as Error & { stderr?: string };
     // git explains rejections on stderr; a git that is not installed rejects

@@ -1,4 +1,5 @@
 import { defineRule } from './define-rule.ts';
+import { checkCaseOption } from './options.ts';
 
 type CaseOption = 'lower' | 'upper';
 
@@ -17,13 +18,7 @@ export const scopeCaseRule = defineRule<ScopeCaseOptions>({
     defaultSeverity: 'warn',
   },
   validateOptions(options) {
-    if (options.case === undefined) return [];
-    if (!VALID_CASES.includes(options.case as string)) {
-      return [
-        { message: `Invalid case option ${JSON.stringify(options.case)}. Must be one of: ${VALID_CASES.join(', ')}.` },
-      ];
-    }
-    return [];
+    return checkCaseOption(options.case, VALID_CASES);
   },
   validate({ commit, options }) {
     if (commit.scope === null) return [];
