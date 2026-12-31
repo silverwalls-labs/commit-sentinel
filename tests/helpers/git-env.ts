@@ -1,5 +1,6 @@
 import { access, constants } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
+import { CI_VARS } from './ci-env.ts';
 
 /**
  * Variables that point git at a repository or feed it configuration from the
@@ -22,7 +23,10 @@ const GIT_REPO_VARS = [
 /** `process.env` without the variables that point git at a repository. */
 function isolatedEnv(): Record<string, string> {
   const env: Record<string, string | undefined> = { ...process.env };
-  for (const name of GIT_REPO_VARS) delete env[name];
+  // CI_VARS go too: gitEnv and hookEnv are built while this module loads,
+  // before any statement of a test file runs, so clearCiEnv() there would be
+  // too late — a spawned CLI or hook would see the ambient CI variables.
+  for (const name of [...GIT_REPO_VARS, ...CI_VARS]) delete env[name];
   return env as Record<string, string>;
 }
 

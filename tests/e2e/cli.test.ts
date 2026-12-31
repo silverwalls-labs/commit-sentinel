@@ -7,10 +7,15 @@ import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { runCli, runNode } from '../helpers/spawn.ts';
+import { clearCiEnv } from '../helpers/ci-env.ts';
 import { gitEnv, hookEnv, isolateGit, hasSshKeygen } from '../helpers/git-env.ts';
 import { commitFileIn, createFixtureRepo } from '../helpers/fixture-repo.ts';
 import { agentWarnConfigSource } from '../fixtures/configs.ts';
 import { INDEX_URL } from '../helpers/index-url.ts';
+
+// Ambient CI variables would change what the spawned CLI checks and add
+// annotations to the output compared below.
+clearCiEnv();
 
 const execFileAsync = promisify(execFile);
 

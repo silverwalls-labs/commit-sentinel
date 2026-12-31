@@ -45,6 +45,8 @@ commit-msg:
 
 ## CI/CD
 
+On GitHub Actions, a pull request job checks the pull request's commits with a plain `commit-sentinel` — no `--base` needed. Keep `fetch-depth: 0`: without the full history the run cannot tell which commits the pull request adds, and it fails with an error instead of checking nothing.
+
 ```yaml
 name: Validate Commits
 on: [pull_request]
@@ -60,8 +62,25 @@ jobs:
         with:
           node-version: '24'
       - run: npm install -g @silverwalls-labs/commit-sentinel
-      - run: commit-sentinel --base origin/main
+      - run: commit-sentinel
 ```
+
+On GitLab CI, a merge request pipeline works the same way — set `GIT_DEPTH: 0` so the full history is present:
+
+```yaml
+validate-commits:
+  image: node:24
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - npx --yes @silverwalls-labs/commit-sentinel
+```
+
+On other CI systems, pass the target branch explicitly: `commit-sentinel --base origin/main`.
+
+See [cli.md](./cli.md#in-ci) for what is detected, the two history errors, and the annotations GitHub Actions shows.
 
 > **Note:** every preset enables the range-scoped `max-commits` rule at `error` (10 commits per validated range, 5 in hardened). Large PRs will fail the step above until you raise or disable it — e.g. `'max-commits': ['error', { max: 20 }]` or `'off'` in `commit-sentinel.config.ts`. See [rules.md](./rules.md).
 

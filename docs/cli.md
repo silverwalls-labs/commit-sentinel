@@ -15,7 +15,7 @@ Commands:
 Options:
   -m, --message <message>    Validate a commit message string
   -F, --file <path>          Validate a commit message from a file
-  -c, --commit <ref>         Validate a git commit message (default: HEAD)
+  -c, --commit <ref>         Validate a git commit message (default: HEAD, or the pull request in CI)
       --stdin                Read the commit message from stdin
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
@@ -127,6 +127,34 @@ When `agent-attribution` is not enabled in the resolved config — only the `har
 
 Pass the value with `=`, as `--pr-body="$PR_BODY"`: Node rejects a separate value that starts with `-` (a Markdown list) as ambiguous. See [integrations.md](./integrations.md#pull-request-descriptions) for a complete workflow.
 
+## In CI
+
+When no source option is given, commit-sentinel detects a CI job that runs for a pull request and checks the pull request's commits instead of `HEAD` — exactly like `--range <base>..HEAD`, with the same rules, range rules, output, and exit codes (a JSON array with `--json`). Any explicit source (`--message`, `--file`, `--commit`, `--stdin`, `--range`, `--base`, `--pr-body`) turns the detection off; `--commit HEAD` gives the usual single-commit check.
+
+| Platform | Detected when | Base of the range |
+|----------|---------------|-------------------|
+| GitHub Actions | `GITHUB_ACTIONS=true` and `GITHUB_BASE_REF` is not empty (set only for `pull_request` and `pull_request_target` jobs) | `origin/$GITHUB_BASE_REF` |
+| GitLab CI | `GITLAB_CI=true` and `CI_MERGE_REQUEST_TARGET_BRANCH_SHA` or `CI_MERGE_REQUEST_DIFF_BASE_SHA` is not empty | `CI_MERGE_REQUEST_TARGET_BRANCH_SHA` when set (merged results pipelines and merge trains), otherwise `CI_MERGE_REQUEST_DIFF_BASE_SHA` |
+
+GitHub is looked at first, so it wins if both sets of variables are present. Other platforms, and jobs that are not for a pull request (push, schedule, tag), are unchanged: `HEAD` is checked.
+
+An incomplete check is an error, never a pass. Before reading the range, the run exits `1` when the base is not in the clone or a shallow clone cut the history inside the range — git would otherwise list only part of the range without any error — and names the setting that gives the full history. It also exits `1` when `HEAD` has no commit that the base lacks (the base branch itself is checked out, as under `pull_request_target`), because nothing of the pull request would be checked. Merge commits count as commits here, so a pull request made only of merge commits is not an error — it reports `No commits found`, like `--base` does. These checks apply only to the detected range; `--range` and `--base` are not inspected.
+
+One line on stderr says what is checked:
+
+```text
+ℹ GitHub Actions: checking the commits of the pull request (origin/main..HEAD).
+ℹ GitLab CI: checking the commits of the merge request (<sha>..HEAD).
+```
+
+It goes to stderr only, `--quiet` hides it, and exit-`1` errors do not carry it. When several notes apply, the order on stderr is: the ignored-preset line, the CI line, the annotations, the report.
+
+### Annotations on GitHub Actions
+
+Every run with human output on GitHub Actions — whatever the source — also prints one workflow command per report that has something to show, on stderr before the human report, so stdout stays as it is: `::error` for an invalid report, `::warning` for a valid one with warnings. `--json` and `--sarif` print none. With `--quiet`, a valid report gives no annotation at all, and an invalid one lists only its errors, exactly like the human output.
+
+GitHub shows the annotations on the run's summary page and in the Checks tab of the pull request. GitHub limits how many it shows; the log has all of them.
+
 ## Ignored commits
 
 Git-generated messages (merge, revert/reapply, `fixup!`/`squash!`/`amend!`) are ignored by default — validation short-circuits to valid without running any rule. See [configuration.md](./configuration.md#ignoring-auto-generated-commits) for the pattern list and the `defaultIgnores`/`ignores` config fields. Ignored commits exit `0` and are visible in the output — except under [`--quiet`](#quiet-mode---quiet), which suppresses the human notice:
@@ -160,7 +188,7 @@ Git-generated messages (merge, revert/reapply, `fixup!`/`squash!`/`amend!`) are 
 | Code | Meaning |
 |------|---------|
 | `0` | Commit message or pull request description is valid (warnings may be present, within any `--max-warnings` limit) |
-| `1` | CLI usage error or runtime error (including an invalid `--max-warnings` value) |
+| `1` | CLI usage error or runtime error (including an invalid `--max-warnings` value, or an incomplete pull request history in CI) |
 | `2` | Validation failed — rule errors in the message or description, or total warnings exceed `--max-warnings` |
 
 ## Output formats

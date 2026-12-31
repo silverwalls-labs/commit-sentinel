@@ -34,6 +34,7 @@ commit-sentinel.config.ts / .js / .json or the package.json field (user config)
 - **Presets:** strict (default), conventional, angular, hardened (all 27 rules at error)
 - **Init:** `src/init.ts` (`createConfigFile`) writes a starter config for `commit-sentinel init`; only `src/cli.ts` imports it — not exported from any index
 - **Hooks:** `src/hooks.ts` (`installHook`, `uninstallHook`) writes and removes the `commit-msg` hook for `commit-sentinel hooks install|uninstall`; only `src/cli.ts` imports it — not exported from any index
+- **CI:** `src/ci.ts` (`detectCi`) reads the CI environment (GitHub Actions, GitLab CI) — pure, no git or cli imports; when no source is given and the job runs for a pull request, `src/cli.ts` checks `<base>..HEAD` after `inspectHistory` (`src/git.ts`) proves the history complete, and `src/formatters/github.ts` prints the `::error`/`::warning` annotations — all internal, exported from neither `src/index.ts` nor `index.ts`
 - **Version:** single source of truth in `src/version.ts` — must match `package.json` (checked by `scripts/check-version.ts`)
 
 ## Test Categories
@@ -73,5 +74,5 @@ npm run docs:build    # typedoc → docs/api/
 
 ## CI
 
-- `quality-gates.yaml` runs on PRs to main: commit message validation (dogfooding), OSV scan, semgrep, npm audit, lint, typecheck, build + package size check, 5 test categories with coverage artifacts, merged coverage PR comment, typedoc build.
+- `quality-gates.yaml` runs on PRs to main: commit message validation (dogfooding — plain `node src/bin.ts`, which detects the pull request in CI), OSV scan, semgrep, npm audit, lint, typecheck, build + package size check, 5 test categories with coverage artifacts, merged coverage PR comment, typedoc build.
 - `publish.yaml` runs on GitHub release published: re-runs the quality gate at the tag, then **stages** the package to npm via `npm stage publish` (OIDC trusted publishing in the `release` environment, `id-token: write`, no `NODE_AUTH_TOKEN`). Version is set from the release tag into `package.json` and `src/version.ts` before build. The staged package is not live until a maintainer approves it with 2FA (`npm stage approve` or the npmjs.com Staged Packages tab); the trusted publisher on npm should be configured to allow only staged publishing.

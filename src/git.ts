@@ -437,3 +437,54 @@ export async function readCommitsInRange(range: string): Promise<CommitRecord[]>
     parseSignatureHeaders(headerResult.stdout),
   );
 }
+
+/**
+ * Check whether the history between `base` and `HEAD` can be read completely
+ * in this clone, before a detected pull request range is validated. An
+ * incomplete check is an error, never a pass: git silently lists only part of
+ * a range whose history a shallow clone cut.
+ *
+ * 1. The base must resolve to a commit — otherwise the clone does not have it.
+ * 2. The range must contain at least one commit (merge commits count) —
+ *    otherwise nothing of the pull request would be checked.
+ * 3. In a shallow clone, no commit inside the range may be cut off: git treats
+ *    a commit whose parents were cut as parentless, so `--max-parents=0`
+ *    finds it.
+ *
+ * @param base - The revision the range starts from (e.g. `origin/main`).
+ * @returns `'complete'` when the whole range is present, `'incomplete'` when
+ *   the base is missing or the history is cut inside the range, `'empty'`
+ *   when `HEAD` has no commit the base lacks.
+ * @throws When git itself fails (outside a repository git exits 128, git
+ *   missing) or the base is option-shaped.
+ */
+export async function inspectHistory(
+  base: string,
+): Promise<'complete' | 'incomplete' | 'empty'> {
+  assertSafeRef(base);
+  try {
+    await execFileAsync('git', ['rev-parse', '--verify', '--quiet', `${base}^{commit}`]);
+  } catch (err) {
+    // --verify --quiet exits 1 when the ref does not resolve; any other
+    // failure (outside a repository, git missing) is thrown.
+    if ((err as { code?: number }).code === 1) return 'incomplete';
+    throw err;
+  }
+  const { stdout: first } = await execFileAsync(
+    'git',
+    ['rev-list', '--max-count=1', `${base}..HEAD`, '--'],
+    { maxBuffer: 1024 * 1024 },
+  );
+  if (first.trim() === '') return 'empty';
+  const { stdout: shallow } = await execFileAsync('git', ['rev-parse', '--is-shallow-repository']);
+  if (shallow.trim() === 'true') {
+    // A commit cut by a shallow clone has no parent for git.
+    const { stdout: cut } = await execFileAsync(
+      'git',
+      ['rev-list', '--max-count=1', '--max-parents=0', `${base}..HEAD`, '--'],
+      { maxBuffer: 1024 * 1024 },
+    );
+    if (cut.trim() !== '') return 'incomplete';
+  }
+  return 'complete';
+}

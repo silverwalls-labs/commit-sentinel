@@ -34,8 +34,7 @@ jobs:
           npm ci --prefer-offline
 
       - name: Validate PR Commits
-        run: |
-          node src/bin.ts --base origin/${{ github.event.pull_request.base.ref }}
+        run: node src/bin.ts
 
   osv-scan:
     name: OSV Scan
