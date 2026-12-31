@@ -41,7 +41,6 @@
   "files": [
     "dist",
     "README.md",
-    "docs/*.md",
     "LICENSE"
   ],
   "scripts": {
@@ -61,7 +60,7 @@
     "coverage:report": "node scripts/coverage-report.ts",
     "lint": "oxlint",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --project tsconfig.build.json",
+    "build": "tsc --project tsconfig.build.json --emitDeclarationOnly && tsc --project tsconfig.build.json --declaration false --removeComments",
     "docs:build": "typedoc",
     "prepublishOnly": "npm run build"
   },

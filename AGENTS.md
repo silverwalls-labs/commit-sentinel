@@ -7,7 +7,7 @@ CLI tool and library to validate git commit messages against configurable rules.
 - **Runtime:** Node.js ≥ 24, zero runtime dependencies
 - **Language:** TypeScript 6 with `erasableSyntaxOnly` — no enums, no namespaces, no parameter properties, no decorator metadata
 - **Module system:** ESM (`"type": "module"` in package.json), `.ts` import extensions
-- **Build:** `tsc` with `tsconfig.build.json` → `dist/`
+- **Build:** `tsc` with `tsconfig.build.json` → `dist/`, in two passes: types with their comments, then code without comments. No source maps — they would point to `src/`, which is not in the package
 - **Lint:** oxlint
 - **Test framework:** `node:test` + `node:assert/strict` (no external test framework)
 
@@ -82,7 +82,7 @@ npm run docs:build    # typedoc → docs/api/
 
 ## Docs
 
-- `docs/*.md` — handwritten guides (configuration, rules, cli, integrations, api, plugins), shipped in the npm package (`files: ["docs/*.md"]`)
+- `docs/*.md` — handwritten guides (configuration, rules, cli, integrations, api, plugins), read on GitHub — not in the npm package
 - `docs/api/` — generated typedoc output (gitignored); `npm run docs:build` regenerates it
 - `README.md` — lean overview with install, quick start, presets, and a docs index; deep-dive content lives in `docs/`
 
