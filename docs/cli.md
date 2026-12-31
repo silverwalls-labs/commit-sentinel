@@ -106,12 +106,14 @@ Using `--preset` with `--config` is a usage error (exit `1`), reported before th
 
 `--file` and `--stdin` are treated as raw editor input (e.g. `.git/COMMIT_EDITMSG` in a `commit-msg` hook, which git cleans only *after* the hook runs), so commit-sentinel cleans them like git's editor flow (`--cleanup=default`) before validating:
 
-- When a scissors line (`# ------------------------ >8 ------------------------`) is present (`cleanup=scissors` mode), everything from it onward is dropped — including the verbatim diff `commit --verbose` places below it — and the text above is kept **verbatim**, `#` lines included, exactly like git.
-- Otherwise (default cleanup), lines whose **first** character is `#` are removed (indented `#` lines are kept, like git).
+- Without a scissors line, lines whose **first** character is `#` are removed (indented `#` lines are kept, like git).
+- A scissors line (`# ------------------------ >8 ------------------------`) and everything below it — such as the diff `git commit -v` places there — are dropped.
+- When git's own comment block stands directly above the scissors line, as with `git commit -v`, all lines above it that start with `#` are removed as well — git does the same there. The block is recognized by the empty `#` line it always contains, in every language.
+- Otherwise, as with `--cleanup=scissors`, the text above the scissors line is kept unchanged, `#` lines included.
 
 `--message` and `--commit` are post-cleanup sources and are never stripped — a stored commit that genuinely contains `#` lines (committed with `--cleanup=verbatim`) is validated as stored. For the same reason, validate stored commits with `--commit`/`--range` rather than piping `git log` output into `--stdin`, which would strip their `#` lines.
 
-> **Note:** the stripping matches the *editor* flow, not `git commit -F`/`-m`. With `-F`/`-m`, git's default cleanup is `whitespace`, which keeps `#` lines — so a message file you intend to pass to `git commit -F` is stripped here but stored by git with its `#` lines intact. Validate the resulting commit with `--commit`/`--range` when that difference matters. A custom `core.commentChar` is not supported; only `#` is recognized.
+> **Note:** the stripping matches the *editor* flow, not `git commit -F`/`-m`. With `-F`/`-m`, git's default cleanup is `whitespace`, which keeps `#` lines — so a message file you intend to pass to `git commit -F` is stripped here but stored by git with its `#` lines intact. The same difference applies to `--cleanup=whitespace` and `--cleanup=verbatim` with `-v`: git keeps the lines starting with `#`, its own help text included if you leave it in the message, while commit-sentinel removes them. Validate the resulting commit with `--commit`/`--range` when that difference matters. A custom `core.commentChar` is not supported; only `#` is recognized.
 
 ## Ignored commits
 

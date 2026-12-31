@@ -9,6 +9,15 @@
  * keeps `#` lines by default — the `whitespace` cleanup — so `--file` follows
  * the editor flow, not `-F`.)
  *
+ * A scissors line does not always mean `cleanup=scissors`: `git commit -v` (or
+ * `commit.verbose=true`) writes one in the default mode too, directly below
+ * git's own comment block, and git removes the `#` lines above it there. That block always contains an empty comment line (exactly `#`) — in
+ * every language, since it has no text to translate — so when the unbroken
+ * run of `#` lines ending directly above the scissors line contains one, the
+ * run is git's block and every `#` line above is removed. Without that signal
+ * (real `cleanup=scissors`), the text above the scissors line is kept
+ * verbatim.
+ *
  * Only the default comment character `#` is supported; a custom
  * `core.commentChar` is a documented limitation.
  *
@@ -19,14 +28,26 @@
 const SCISSORS_RE = /^# -{24} >8 -{24}$/;
 
 /**
+ * Whether the unbroken run of `#` lines at the end of `lines` contains an
+ * empty comment line (exactly `#`) — the signal that the run is git's own
+ * comment block, written above the scissors line by `git commit -v`.
+ */
+function endsWithGitComments(lines: string[]): boolean {
+  const lastTextLine = lines.findLastIndex((line) => !line.startsWith('#'));
+  return lines.slice(lastTextLine + 1).includes('#');
+}
+
+/**
  * Clean a raw editor commit message the way git's own cleanup would:
  *
- * - When a scissors line (`# ------------------------ >8 ------------------------`)
- *   is present (`cleanup=scissors` mode), drop it and everything after (the
- *   verbatim diff) and keep the text above **verbatim** — git does not strip
- *   `#` lines in scissors mode.
- * - Otherwise (default cleanup), drop lines whose first character is `#`
- *   (column 0 only, like git — indented `#` lines are kept).
+ * - No scissors line (default cleanup): drop lines whose first character is
+ *   `#` (column 0 only, like git — indented `#` lines are kept).
+ * - Scissors line with git's comment block directly above it (e.g.
+ *   `git commit -v`): drop the scissors line and everything below, and remove
+ *   all lines above that start with `#` — git does the same there.
+ * - Scissors line without that block (`cleanup=scissors`): drop it and
+ *   everything after (the verbatim diff) and keep the text above **verbatim** —
+ *   git does not strip `#` lines in scissors mode.
  *
  * Whitespace is left untouched; the parser already tolerates blank lines.
  *
@@ -35,9 +56,8 @@ const SCISSORS_RE = /^# -{24} >8 -{24}$/;
  */
 export function cleanCommitMessage(message: string): string {
   const lines = message.split(/\r?\n/);
-  const scissorsIndex = lines.findIndex((line) => SCISSORS_RE.test(line));
-  if (scissorsIndex !== -1) {
-    return lines.slice(0, scissorsIndex).join('\n');
-  }
-  return lines.filter((line) => !line.startsWith('#')).join('\n');
+  const cut = lines.findIndex((line) => SCISSORS_RE.test(line));
+  const text = cut === -1 ? lines : lines.slice(0, cut);
+  if (cut !== -1 && !endsWithGitComments(text)) return text.join('\n');
+  return text.filter((line) => !line.startsWith('#')).join('\n');
 }

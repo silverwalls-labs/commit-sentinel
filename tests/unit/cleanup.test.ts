@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { cleanCommitMessage } from '../../src/cleanup.ts';
+import { gitVerbose } from '../fixtures/messages.ts';
 
 const SCISSORS = '# ------------------------ >8 ------------------------';
 
@@ -73,5 +74,130 @@ describe('cleanCommitMessage', () => {
     const message = 'feat: add\n\n# comment\nBody.';
     const once = cleanCommitMessage(message);
     assert.equal(cleanCommitMessage(once), once);
+  });
+
+  it('strips git\'s comment block above the scissors line (git commit -v)', () => {
+    // `git commit -v` writes a scissors line in the default mode too, directly
+    // below its own comment block — and git removes the # lines above it.
+    // The blank line in front of the block belongs to the message.
+    const message = [
+      'feat: add x',
+      '',
+      '# Why?',
+      'because',
+      '',
+      gitVerbose.comments,
+      gitVerbose.scissors,
+      gitVerbose.belowScissors,
+      gitVerbose.diff,
+    ].join('\n');
+    assert.equal(cleanCommitMessage(message), 'feat: add x\n\nbecause\n');
+  });
+
+  it('strips git\'s comment block with -vv too', () => {
+    const message = [
+      'feat: add x',
+      '',
+      '# Why?',
+      'because',
+      '',
+      gitVerbose.comments,
+      gitVerbose.scissors,
+      gitVerbose.belowScissors,
+      '#',
+      '# Changes to be committed:',
+      gitVerbose.diff,
+    ].join('\n');
+    assert.equal(cleanCommitMessage(message), 'feat: add x\n\nbecause\n');
+  });
+
+  it('keeps the # lines above the scissors line in cleanup=scissors mode', () => {
+    // git writes the scissors line below the message (after a blank line) and
+    // its own comments below it — all of that is cut away, the rest is kept.
+    const message = [
+      'feat: add x',
+      '',
+      '# Why?',
+      'because',
+      '',
+      gitVerbose.scissors,
+      gitVerbose.belowScissors,
+      gitVerbose.comments,
+      gitVerbose.diff,
+    ].join('\n');
+    assert.equal(cleanCommitMessage(message), 'feat: add x\n\n# Why?\nbecause\n');
+  });
+
+  it('keeps an own # block with a bare # line when a blank line separates it from the scissors', () => {
+    const message = [
+      'feat: add x',
+      '',
+      '# Why?',
+      '#',
+      '',
+      gitVerbose.scissors,
+      gitVerbose.belowScissors,
+      gitVerbose.diff,
+    ].join('\n');
+    assert.equal(cleanCommitMessage(message), 'feat: add x\n\n# Why?\n#\n');
+  });
+
+  it('cleans a message that is only git\'s comment block to an empty string', () => {
+    const message = [
+      gitVerbose.comments,
+      gitVerbose.scissors,
+      gitVerbose.belowScissors,
+      gitVerbose.diff,
+    ].join('\n');
+    assert.equal(cleanCommitMessage(message).trim(), '');
+  });
+
+  it('strips git\'s comment block when its last line is not empty (empty commit, clean tree)', () => {
+    const tail = [
+      '# Please enter the commit message for your changes. Lines starting',
+      "# with '#' will be ignored, and an empty message aborts the commit.",
+      '#',
+      '# On branch main',
+      gitVerbose.scissors,
+      gitVerbose.belowScissors,
+    ].join('\n');
+    assert.equal(cleanCommitMessage(`feat: add x\n\n${tail}`), 'feat: add x\n');
+    assert.equal(cleanCommitMessage(tail), '');
+  });
+
+  it('strips git\'s comment block with CRLF line endings', () => {
+    const message = [
+      'feat: add x',
+      '',
+      '# Why?',
+      'because',
+      '',
+      gitVerbose.comments,
+      gitVerbose.scissors,
+      gitVerbose.belowScissors,
+      gitVerbose.diff,
+    ].join('\r\n');
+    assert.equal(cleanCommitMessage(message), 'feat: add x\n\nbecause\n');
+  });
+
+  it('strips git\'s comment block in another language (no English text is matched)', () => {
+    const message = [
+      'feat: add x',
+      '',
+      '# Why?',
+      'because',
+      '',
+      '# Bitte geben Sie eine Commit-Beschreibung für Ihre Änderungen ein. Zeilen,',
+      "# die mit '#' beginnen, werden ignoriert, und eine leere Beschreibung",
+      '# bricht den Commit ab.',
+      '#',
+      '# Auf Branch main',
+      '#',
+      gitVerbose.scissors,
+      '# Ändern oder entfernen Sie nicht die obige Zeile.',
+      '# Alles unterhalb von ihr wird ignoriert.',
+      gitVerbose.diff,
+    ].join('\n');
+    assert.equal(cleanCommitMessage(message), 'feat: add x\n\nbecause\n');
   });
 });
