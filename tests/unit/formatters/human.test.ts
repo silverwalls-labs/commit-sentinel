@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { detectColor, formatTooManyWarnings, humanFormatter } from '../../../src/formatters/human.ts';
+import { detectColor, formatFixes, formatTooManyWarnings, humanFormatter } from '../../../src/formatters/human.ts';
+import type { Fix } from '../../../src/fix.ts';
 import { COLOR_VARS, useCleanEnv } from '../../helpers/env.ts';
 import { makeReport, ruleResult } from '../../helpers/report.ts';
 
@@ -320,6 +321,63 @@ describe('humanFormatter pr-body reports', () => {
       { color: false, quiet: true },
     );
     assert.equal(output, '');
+  });
+});
+
+describe('formatFixes', () => {
+  const fixes: Fix[] = [
+    { ruleName: 'subject-case', message: 'Changed "Add" to "add" at the start of the subject.' },
+    { ruleName: 'subject-no-trailing-period', message: 'Removed the period at the end of the subject.' },
+  ];
+
+  it('formats the exact text with a file', () => {
+    assert.equal(
+      formatFixes(fixes, 'msg.txt', false),
+      '✔ Fixed 2 problem(s) in msg.txt\n' +
+        '\n' +
+        '  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
+        '  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
+        '\n',
+    );
+  });
+
+  it('formats the exact text without a file', () => {
+    assert.equal(
+      formatFixes(fixes, undefined, false),
+      '✔ Fixed 2 problem(s)\n' +
+        '\n' +
+        '  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
+        '  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
+        '\n',
+    );
+  });
+
+  it('styles the ticks green and the tags dim when color is enabled', () => {
+    const output = formatFixes(fixes, 'msg.txt', true);
+    assert.ok(output.includes('\u001b[32m✔\u001b[39m Fixed 2 problem(s) in msg.txt'));
+    assert.ok(output.includes('\u001b[2m[subject-case]\u001b[22m'));
+  });
+
+  it('sanitizes control characters in the messages and the file name', () => {
+    const output = formatFixes(
+      [{ ruleName: 'scope-case', message: 'Changed "\x1b[2JAPI" to "api".' }],
+      'ms\x1b[2Jg.txt',
+      false,
+    );
+    // sanitize drops the escape character itself, like everywhere else.
+    assert.ok(!output.includes('\x1b'));
+    assert.equal(
+      output,
+      '✔ Fixed 1 problem(s) in ms[2Jg.txt\n' +
+        '\n' +
+        '  ✔ Changed "[2JAPI" to "api". [scope-case]\n' +
+        '\n',
+    );
+  });
+
+  it('is empty when there is nothing fixed', () => {
+    assert.equal(formatFixes([], 'msg.txt', false), '');
+    assert.equal(formatFixes([], undefined, true), '');
   });
 });
 

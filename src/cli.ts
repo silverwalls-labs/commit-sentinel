@@ -1,14 +1,16 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { isUtf8 } from 'node:buffer';
 import { parseArgs } from 'node:util';
 import { cleanCommitMessage } from './cleanup.ts';
 import { detectCi } from './ci.ts';
+import { fixText } from './fix.ts';
 import { readCommitMessage, readGitMetaOrNull, readCommitsInRange, inspectHistory } from './git.ts';
 import { loadConfig } from './config/loader.ts';
 import type { ResolvedConfig } from './config/resolve.ts';
 import { validate, validateRangeRules, validatePrBody } from './runner.ts';
 import type { ValidationReport } from './runner.ts';
 import type { RangeCommit } from './rules/types.ts';
-import { detectColor, formatTooManyWarnings, humanFormatter } from './formatters/human.ts';
+import { detectColor, formatFixes, formatTooManyWarnings, humanFormatter } from './formatters/human.ts';
 import { formatGitHubAnnotations } from './formatters/github.ts';
 import { jsonFormatter, formatJsonReports } from './formatters/json.ts';
 import { sarifFormatter, formatSarifReports } from './formatters/sarif.ts';
@@ -36,6 +38,7 @@ Options:
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
       --pr-body <text>       Check a pull request description for AI credits (agent-attribution only)
+      --fix                  Correct simple mistakes in --file, or print the corrected --message or --stdin
       --config <path>        Path to config file (default: nearest config, searching upward)
       --preset <name>        Preset for init, or when no config file is found: strict (default), conventional, angular, hardened
       --json                 Output results as JSON
@@ -48,6 +51,7 @@ Options:
 Examples:
   commit-sentinel --message "feat: add login"
   commit-sentinel --file .git/COMMIT_EDITMSG
+  commit-sentinel --fix --file .git/COMMIT_EDITMSG
   commit-sentinel --commit HEAD
   commit-sentinel --range main..HEAD
   commit-sentinel --base main
@@ -105,6 +109,7 @@ async function runCheck(argv: ReadonlyArray<string>): Promise<RunResult> {
       range: { type: 'string' },
       base: { type: 'string' },
       'pr-body': { type: 'string' },
+      fix: { type: 'boolean', default: false },
       config: { type: 'string' },
       preset: { type: 'string' },
       json: { type: 'boolean', default: false },
@@ -137,6 +142,13 @@ async function runCheck(argv: ReadonlyArray<string>): Promise<RunResult> {
 
   if (sourceCount > 1) {
     return fail('Choose only one commit message source: --message, --file, --commit, --stdin, --range, --base, or --pr-body.');
+  }
+
+  if (values.fix && (values.json || values.sarif)) {
+    return fail('Cannot use --fix with --json or --sarif.');
+  }
+  if (values.fix && values.message === undefined && values.file === undefined && !values.stdin) {
+    return fail('Option --fix needs --message, --file or --stdin. Existing commits are never rewritten.');
   }
 
   // An empty --range/--base is almost always an unset CI variable. Fail fast:
@@ -180,6 +192,10 @@ async function runCheck(argv: ReadonlyArray<string>): Promise<RunResult> {
       ? jsonFormatter
       : humanFormatter;
   const annotations = ci?.annotations ?? false;
+
+  if (values.fix) {
+    return runFix(values, config, { maxWarnings, quiet: values.quiet, annotations, notice });
+  }
 
   // Range-based validation (--range or --base), or the pull request a CI job
   // runs for when no source option is given.
@@ -234,6 +250,57 @@ async function runCheck(argv: ReadonlyArray<string>): Promise<RunResult> {
     { maxWarnings, quiet: values.quiet, annotations },
   );
   return { ...result, stderr: notice + result.stderr };
+}
+
+/** `--fix` — correct one message source, then report the corrected message. */
+async function runFix(
+  values: { message?: string; file?: string; stdin: boolean },
+  config: ResolvedConfig,
+  opts: { maxWarnings: number; quiet: boolean; annotations: boolean; notice: string },
+): Promise<RunResult> {
+  let text = values.message;
+  if (text === undefined) {
+    // Read bytes: a non-UTF-8 source is rejected rather than rewritten in a wrong decoding.
+    const label = values.file ?? 'the standard input';
+    let bytes: Buffer;
+    if (values.file !== undefined) {
+      // A pipe such as <(…) would swallow the rewritten result silently.
+      const info = await stat(values.file);
+      if (!info.isFile()) {
+        return fail(`Cannot fix ${label}: it is not a regular file. Use --stdin instead.`);
+      }
+      bytes = await readFile(values.file);
+    } else {
+      bytes = await readStdin();
+    }
+    if (!isUtf8(bytes)) {
+      return fail(`Cannot fix ${label}: it is not valid UTF-8 text.`);
+    }
+    text = bytes.toString('utf8');
+  }
+
+  const result = fixText(text, config, values.message === undefined);
+
+  if (values.file !== undefined && result.fixes.length > 0) {
+    // Overwrite in place, like an editor or sed in a hook would: a temporary
+    // file plus rename would lose the mode and replace a symlink.
+    await writeFile(values.file, result.text);
+  }
+
+  let payload: string | undefined;
+  if (values.file === undefined) {
+    payload = result.text.endsWith('\n') ? result.text : `${result.text}\n`;
+  }
+
+  const run = finishRun(
+    [result.report],
+    humanFormatter,
+    (options = {}) =>
+      (options.quiet ? '' : formatFixes(result.fixes, values.file, options.color === true)) +
+      humanFormatter.format(result.report, options),
+    { ...opts, payload },
+  );
+  return { ...run, stderr: opts.notice + run.stderr };
 }
 
 /**
@@ -364,7 +431,7 @@ function finishRun(
   reports: ValidationReport[],
   formatter: Formatter,
   composeOutput: (options?: FormatOptions) => string,
-  opts: { maxWarnings: number; quiet: boolean; annotations: boolean },
+  opts: { maxWarnings: number; quiet: boolean; annotations: boolean; payload?: string },
 ): RunResult {
   // The warning budget applies to the whole run: every per-commit report plus
   // any synthetic range-level report.
@@ -378,9 +445,9 @@ function finishRun(
     return { exitCode: failed ? 2 : 0, stdout: composeOutput(), stderr: '' };
   }
 
-  // Human output goes to stderr on failure, stdout on success — so detect
-  // color from the stream the output will actually be written to.
-  const color = detectColor(failed ? process.stderr : process.stdout);
+  // Human output goes to stderr on failure, stdout on success — detect color from
+  // the stream it is written to; with a payload everything but the payload goes to stderr.
+  const color = detectColor(opts.payload !== undefined || failed ? process.stderr : process.stdout);
   let output = composeOutput({ color, quiet: opts.quiet });
   if (warningsExceeded) {
     output += formatTooManyWarnings(totalWarnings, opts.maxWarnings, color);
@@ -391,6 +458,9 @@ function finishRun(
     ? formatGitHubAnnotations(reports, { quiet: opts.quiet })
     : '';
 
+  if (opts.payload !== undefined) {
+    return { exitCode: failed ? 2 : 0, stdout: opts.payload, stderr: annotationLines + output };
+  }
   if (failed) {
     return { exitCode: 2, stdout: '', stderr: annotationLines + output };
   }
@@ -408,18 +478,16 @@ async function resolveMessage(values: {
   // .git/COMMIT_EDITMSG in a commit-msg hook) — strip comments the way git
   // would. Stored commits and --message are post-cleanup and left as-is.
   if (values.file !== undefined) return cleanCommitMessage(await readFile(values.file, 'utf8'));
-  if (values.stdin) return cleanCommitMessage(await readStdin());
+  if (values.stdin) return cleanCommitMessage((await readStdin()).toString('utf8'));
   return readCommitMessage(values.commit ?? 'HEAD');
 }
 
-function readStdin(): Promise<string> {
+/** Read stdin as bytes — the callers decode, so a `--fix` run can check the encoding first. */
+function readStdin(): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    let data = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (chunk) => {
-      data += chunk;
-    });
-    process.stdin.on('end', () => resolve(data));
+    const chunks: Buffer[] = [];
+    process.stdin.on('data', (chunk: Buffer) => chunks.push(chunk));
+    process.stdin.on('end', () => resolve(Buffer.concat(chunks)));
     process.stdin.on('error', reject);
   });
 }

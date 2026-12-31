@@ -1,7 +1,7 @@
 import { defineRule } from './define-rule.ts';
 
 /** Sentence-ending punctuation: `.`, `…` (ellipsis), `．` (fullwidth), `。` (ideographic). */
-const TRAILING_STOP_RE = /[.．。…]$/;
+export const TRAILING_STOP_RE = /[.．。…]$/;
 
 export const subjectNoTrailingPeriodRule = defineRule({
   meta: {

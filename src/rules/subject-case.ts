@@ -3,7 +3,7 @@ import { checkCaseOption } from './options.ts';
 
 type CaseOption = 'lower' | 'sentence' | 'upper';
 
-interface SubjectCaseOptions {
+export interface SubjectCaseOptions {
   case?: CaseOption;
 }
 

@@ -28,6 +28,9 @@ commit-sentinel --message "feat: add login"
 # Validate a file (e.g., from a git hook)
 commit-sentinel --file .git/COMMIT_EDITMSG
 
+# Correct simple mistakes in a file (e.g., from your own commit-msg hook)
+commit-sentinel --fix --file .git/COMMIT_EDITMSG
+
 # Validate all commits in a PR
 commit-sentinel --base main
 

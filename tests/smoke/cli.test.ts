@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readFile, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { run } from '../../src/cli.ts';
@@ -1767,5 +1767,332 @@ describe('CLI run() --pr-body with the rule off in a config file', () => {
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, '');
     assert.equal(result.stderr, PR_BODY_RULE_OFF_ERROR);
+  });
+});
+
+describe('CLI run() --fix', () => {
+  let dir: string;
+
+  useCleanEnv(COLOR_VARS);
+  useTempDir('commit-sentinel-fix-', (path) => {
+    dir = path;
+  });
+
+  /** A config file with the conventional preset (subject-case warn, trailing period error). */
+  async function conventionalConfig(): Promise<string> {
+    const configPath = join(dir, 'conventional.config.ts');
+    await writeFile(configPath, `export default { extends: 'conventional' };`);
+    return configPath;
+  }
+
+  it('rewrites the file and prints the fix list then the report on stdout', async () => {
+    const configPath = await conventionalConfig();
+    const messageFile = join(dir, 'msg.txt');
+    await writeFile(messageFile, 'feat: Add login.\n', 'utf8');
+
+    const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+    assert.equal(result.exitCode, 0);
+    assert.equal(await readFile(messageFile, 'utf8'), 'feat: add login\n');
+    assert.equal(result.stderr, '');
+    assert.equal(
+      result.stdout,
+      `✔ Fixed 2 problem(s) in ${messageFile}\n` +
+        '\n' +
+        '  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
+        '  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
+        '\n' +
+        '✔ Valid commit message: feat: add login\n',
+    );
+  });
+
+  it(
+    'overwrites a symlink in place: the target changes, the link and its mode stay',
+    { skip: process.platform === 'win32' ? 'symlinks need privileges on Windows' : false },
+    async () => {
+      const configPath = await conventionalConfig();
+      const target = join(dir, 'target.txt');
+      const link = join(dir, 'link.txt');
+      await writeFile(target, 'feat: Add login.\n', 'utf8');
+      await chmod(target, 0o640);
+      await symlink(target, link);
+
+      const result = await run(['--fix', '--file', link, '--config', configPath]);
+      assert.equal(result.exitCode, 0);
+      // The write goes through the link: the target carries the fixed message.
+      assert.equal(await readFile(target, 'utf8'), 'feat: add login\n');
+      assert.ok((await lstat(link)).isSymbolicLink());
+      assert.equal((await stat(target)).mode & 0o777, 0o640);
+    },
+  );
+
+  it('writes a partial fix and reports the rest on stderr with exit 2', async () => {
+    const configPath = await conventionalConfig();
+    const messageFile = join(dir, 'msg.txt');
+    await writeFile(messageFile, 'yolo: Add login.\n', 'utf8');
+
+    const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, '');
+    // The fixes are still written, and the rest is reported.
+    assert.equal(await readFile(messageFile, 'utf8'), 'yolo: add login\n');
+    assert.match(result.stderr, /^✔ Fixed 2 problem\(s\) in /);
+    assert.match(result.stderr, /Removed the period at the end of the subject\./);
+    assert.match(result.stderr, /Changed "Add" to "add" at the start of the subject\./);
+    assert.match(result.stderr, /✖ Invalid commit message: yolo: add login/);
+    assert.match(result.stderr, /\[type-enum\]/);
+  });
+
+  it('does not touch the file when there is nothing to fix', async () => {
+    const configPath = await conventionalConfig();
+    const messageFile = join(dir, 'msg.txt');
+    await writeFile(messageFile, 'feat: add login\n', 'utf8');
+    const old = new Date('2000-01-01T00:00:00Z');
+    await utimes(messageFile, old, old);
+
+    const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, '✔ Valid commit message: feat: add login\n');
+    assert.equal(result.stderr, '');
+    assert.equal((await stat(messageFile)).mtimeMs, old.getTime());
+    assert.equal(await readFile(messageFile, 'utf8'), 'feat: add login\n');
+  });
+
+  it('prints the corrected message as the whole stdout of --message, the rest on stderr', async () => {
+    const configPath = await conventionalConfig();
+    const result = await run(['--fix', '--message', 'feat: Add login.', '--config', configPath]);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, 'feat: add login\n');
+    assert.equal(
+      result.stderr,
+      '✔ Fixed 2 problem(s)\n' +
+        '\n' +
+        '  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
+        '  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
+        '\n' +
+        '✔ Valid commit message: feat: add login\n',
+    );
+  });
+
+  it('adds one newline to a --message text that lacks one, fixed or not', async () => {
+    const configPath = await conventionalConfig();
+    const untouched = await run(['--fix', '--message', 'feat: add login', '--config', configPath]);
+    assert.equal(untouched.exitCode, 0);
+    assert.equal(untouched.stdout, 'feat: add login\n');
+    assert.equal(untouched.stderr, '✔ Valid commit message: feat: add login\n');
+  });
+
+  it('keeps stdout as the corrected text with --quiet and exit 2', async () => {
+    const configPath = await conventionalConfig();
+    const quiet = await run(['--fix', '--message', 'feat: Add login.', '--quiet', '--config', configPath]);
+    assert.equal(quiet.exitCode, 0);
+    assert.equal(quiet.stdout, 'feat: add login\n');
+    assert.equal(quiet.stderr, '');
+
+    const invalid = await run(['--fix', '--message', 'yolo: Add login.', '--quiet', '--config', configPath]);
+    assert.equal(invalid.exitCode, 2);
+    assert.equal(invalid.stdout, 'yolo: add login\n');
+    assert.doesNotMatch(invalid.stderr, /Fixed/);
+    assert.match(invalid.stderr, /\[type-enum\]/);
+  });
+
+  it('passes --max-warnings 0 once the warning is fixed', async () => {
+    const configPath = await conventionalConfig();
+    // subject-case is a warning in the conventional preset.
+    const before = await run(['--message', 'feat: Add login', '--max-warnings', '0', '--config', configPath]);
+    assert.equal(before.exitCode, 2);
+    const result = await run(['--fix', '--message', 'feat: Add login', '--max-warnings', '0', '--config', configPath]);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, 'feat: add login\n');
+  });
+
+  it('exits 1 for --fix with --json or --sarif, and leaves the file unchanged', async () => {
+    const configPath = await conventionalConfig();
+    const messageFile = join(dir, 'msg.txt');
+    await writeFile(messageFile, 'feat: Add login.\n', 'utf8');
+    for (const flag of ['--json', '--sarif']) {
+      const result = await run(['--fix', '--file', messageFile, flag, '--config', configPath]);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, '');
+      assert.equal(result.stderr, 'Cannot use --fix with --json or --sarif.\n');
+      assert.equal(await readFile(messageFile, 'utf8'), 'feat: Add login.\n');
+    }
+  });
+
+  it('exits 1 for --fix without --message, --file or --stdin', async () => {
+    for (const args of [[], ['--commit', 'HEAD'], ['--range', 'HEAD..HEAD'], ['--pr-body', 'x']]) {
+      const result = await run(['--fix', ...args]);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, '');
+      assert.equal(
+        result.stderr,
+        'Option --fix needs --message, --file or --stdin. Existing commits are never rewritten.\n',
+      );
+    }
+  });
+
+  it('exits 1 for a file that is not valid UTF-8, and leaves it unchanged', async () => {
+    const configPath = await conventionalConfig();
+    const messageFile = join(dir, 'latin1.txt');
+    // 'feat: ' followed by a lone Latin-1 é — not valid UTF-8.
+    const bytes = Buffer.from([0x66, 0x65, 0x61, 0x74, 0x3a, 0x20, 0xe9, 0x78]);
+    await writeFile(messageFile, bytes);
+
+    const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, `Cannot fix ${messageFile}: it is not valid UTF-8 text.\n`);
+    assert.deepEqual(await readFile(messageFile), bytes);
+  });
+
+  it('exits 1 when --file is a directory', async () => {
+    const result = await run(['--fix', '--file', dir]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, `Cannot fix ${dir}: it is not a regular file. Use --stdin instead.\n`);
+  });
+
+  it('exits 1 for a missing file', async () => {
+    const result = await run(['--fix', '--file', join(dir, 'missing.txt')]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /ENOENT/);
+  });
+
+  it(
+    'exits 1 when the file cannot be written',
+    { skip: process.geteuid?.() === 0 ? 'root can write a read-only file' : false },
+    async () => {
+      const configPath = await conventionalConfig();
+      const messageFile = join(dir, 'readonly.txt');
+      await writeFile(messageFile, 'feat: Add login.\n', 'utf8');
+      await chmod(messageFile, 0o444);
+
+      const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /EACCES|permission denied/i);
+      assert.equal(await readFile(messageFile, 'utf8'), 'feat: Add login.\n');
+    },
+  );
+
+  it('prints one annotation for the remaining problem on GitHub Actions', async () => {
+    const restore = saveEnv(['GITHUB_ACTIONS', 'GITHUB_BASE_REF']);
+    process.env.GITHUB_ACTIONS = 'true';
+    delete process.env.GITHUB_BASE_REF;
+    try {
+      const configPath = await conventionalConfig();
+      const messageFile = join(dir, 'msg.txt');
+      await writeFile(messageFile, 'yolo: Add login.\n', 'utf8');
+
+      const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+      assert.equal(result.exitCode, 2);
+      const annotationLines = result.stderr.split('\n').filter((line) => line.startsWith('::'));
+      assert.equal(annotationLines.length, 1);
+      assert.match(annotationLines[0]!, /^::error title=Commit message::/);
+      assert.match(annotationLines[0]!, /\[type-enum\]/);
+      // The annotation leads stderr, before the fix list and the report.
+      assert.ok(result.stderr.startsWith('::error'));
+      assert.match(result.stderr, /✔ Fixed 2 problem\(s\)/);
+    } finally {
+      restore();
+    }
+  });
+
+  it('keeps stdout clean of the annotation with --message on GitHub Actions', async () => {
+    const restore = saveEnv(['GITHUB_ACTIONS', 'GITHUB_BASE_REF']);
+    process.env.GITHUB_ACTIONS = 'true';
+    delete process.env.GITHUB_BASE_REF;
+    try {
+      const configPath = await conventionalConfig();
+      const result = await run(['--fix', '--message', 'yolo: Add login.', '--config', configPath]);
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.stdout, 'yolo: add login\n');
+      assert.ok(result.stderr.startsWith('::error'));
+    } finally {
+      restore();
+    }
+  });
+
+  it('colors the list for the terminal it is written to, never the corrected text', async () => {
+    const configPath = await conventionalConfig();
+    const { isTTY } = process.stderr;
+    process.stderr.isTTY = true;
+    try {
+      const result = await run(['--fix', '--message', 'feat: Add login', '--config', configPath]);
+      assert.equal(result.stdout, 'feat: add login\n');
+      assert.ok(result.stderr.startsWith('\u001b[32m✔\u001b[39m Fixed 1 problem(s)'));
+    } finally {
+      process.stderr.isTTY = isTTY;
+    }
+  });
+
+  it('takes --message as it is: a line starting with # is not a comment', async () => {
+    const configPath = await conventionalConfig();
+    const result = await run(['--fix', '--message', '# note\nfeat:x', '--config', configPath]);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, '# note\nfeat:x\n');
+  });
+
+  it('exits 1 with the usage error when GitHub variables are set and no source is given', async () => {
+    const restore = saveEnv(['GITHUB_ACTIONS', 'GITHUB_BASE_REF']);
+    process.env.GITHUB_ACTIONS = 'true';
+    process.env.GITHUB_BASE_REF = 'main';
+    try {
+      const result = await run(['--fix']);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, '');
+      assert.equal(
+        result.stderr,
+        'Option --fix needs --message, --file or --stdin. Existing commits are never rewritten.\n',
+      );
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe('CLI run() --fix with a config file found by the walk', () => {
+  let dir: string;
+  let notice: string;
+
+  useCleanEnv(COLOR_VARS);
+  useTempDir('commit-sentinel-fix-walk-', async (path) => {
+    dir = path;
+    await writeFile(
+      join(dir, 'commit-sentinel.config.ts'),
+      `export default { extends: 'conventional' };`,
+    );
+    process.chdir(dir);
+    // process.cwd() resolves symlinks, matching the CLI's derived config path.
+    notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'commit-sentinel.config.ts')}.\n`;
+  });
+
+  it('puts the ignored-preset notice first on stderr', async () => {
+    const result = await run(['--fix', '--message', 'feat: Add login.', '--preset', 'hardened']);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, 'feat: add login\n');
+    assert.equal(
+      result.stderr,
+      notice +
+        '✔ Fixed 2 problem(s)\n' +
+        '\n' +
+        '  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
+        '  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
+        '\n' +
+        '✔ Valid commit message: feat: add login\n',
+    );
+  });
+
+  it('carries no notice on the exit-1 errors', async () => {
+    const missing = await run(['--fix', '--file', join(dir, 'missing.txt'), '--preset', 'hardened']);
+    assert.equal(missing.exitCode, 1);
+    assert.ok(!missing.stderr.includes('Ignored --preset'));
+
+    const usage = await run(['--fix', '--preset', 'hardened']);
+    assert.equal(usage.exitCode, 1);
+    assert.equal(
+      usage.stderr,
+      'Option --fix needs --message, --file or --stdin. Existing commits are never rewritten.\n',
+    );
   });
 });

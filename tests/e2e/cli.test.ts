@@ -1211,3 +1211,102 @@ describe('CLI e2e --pr-body', () => {
     assert.match(result.stderr, /--pr-body/);
   });
 });
+
+describe('CLI e2e --fix', () => {
+  let dir: string;
+
+  useTempDir('commit-sentinel-e2e-fix-', (path) => {
+    dir = path;
+  });
+
+  /** A config file with the conventional preset. */
+  async function conventionalConfig(): Promise<string> {
+    const configPath = join(dir, 'conventional.config.ts');
+    await writeFile(configPath, `export default { extends: 'conventional' };`);
+    return configPath;
+  }
+
+  it('prints the corrected stdin as the exact stdout, comments included', async () => {
+    const configPath = await conventionalConfig();
+    const result = await runCli(['--fix', '--stdin', '--config', configPath], 'feat:x\n# note\n');
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, 'feat: x\n# note\n');
+    assert.match(result.stderr, /✔ Fixed 1 problem\(s\)/);
+  });
+
+  it('adds one newline when the stdin text lacks one, fixed or not', async () => {
+    const configPath = await conventionalConfig();
+    const fixed = await runCli(['--fix', '--stdin', '--config', configPath], 'feat:x');
+    assert.equal(fixed.exitCode, 0);
+    assert.equal(fixed.stdout, 'feat: x\n');
+
+    const untouched = await runCli(['--fix', '--stdin', '--config', configPath], 'feat: add login');
+    assert.equal(untouched.exitCode, 0);
+    assert.equal(untouched.stdout, 'feat: add login\n');
+  });
+
+  it('exits 1 for stdin that is not valid UTF-8', async () => {
+    const configPath = await conventionalConfig();
+    // 'feat: ' followed by a lone Latin-1 é — not valid UTF-8.
+    const result = await runCli(
+      ['--fix', '--stdin', '--config', configPath],
+      Buffer.from([0x66, 0x65, 0x61, 0x74, 0x3a, 0x20, 0xe9, 0x78]),
+    );
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, 'Cannot fix the standard input: it is not valid UTF-8 text.\n');
+  });
+});
+
+describe('CLI e2e --fix in a hand-written commit-msg hook', () => {
+  let dir: string;
+
+  const git = (args: string[], env: Record<string, string> = hookEnv) => gitIn(dir, args, env);
+
+  // The spawned CLI and the hook inherit the environment of the git command:
+  // isolate it before the first git command.
+  useIsolatedGit();
+  useTempDir('commit-sentinel-e2e-fixhook-', async (path) => {
+    dir = path;
+    await git(['init', '-q', '-b', 'main']);
+    await writeFile(
+      join(dir, 'commit-sentinel.config.ts'),
+      `export default { extends: 'conventional' };`,
+    );
+    // A hand-written hook that corrects the message file in place — git reads
+    // the file again after the hook runs.
+    const hook = join(dir, '.git', 'hooks', 'commit-msg');
+    await writeFile(
+      hook,
+      `#!/bin/sh\nexec "${process.execPath}" "${resolve(import.meta.dirname, '..', '..', 'src', 'bin.ts')}" --fix --file "$1"\n`,
+    );
+    await chmod(hook, 0o755);
+    process.chdir(dir);
+  });
+
+  it('stores the fixed message of a real git commit -v', async () => {
+    // An editor that puts the message under test in front of git's own
+    // template, so the file also carries the comments, the scissors line and
+    // the diff of -v.
+    const text = join(dir, 'editor-message.txt');
+    const editor = join(dir, 'editor.sh');
+    await writeFile(text, 'Feat: add login.\n');
+    await writeFile(
+      editor,
+      '#!/bin/sh\ncat "$COMMIT_MSG_TEXT" "$1" > "${1}.tmp"\nmv "${1}.tmp" "$1"\n',
+    );
+    await chmod(editor, 0o755);
+
+    // A staged change, so -v appends the diff below the scissors line.
+    await writeFile(join(dir, 'a.txt'), 'one\n');
+    await git(['add', 'a.txt']);
+    await git(['commit', '-v'], { ...hookEnv, GIT_EDITOR: editor, COMMIT_MSG_TEXT: text });
+
+    // The hook rewrote the file in place: the type case and the period are
+    // fixed, and git's own cleanup removed the comments and the diff.
+    const stored = (await git(['log', '-1', '--format=%B'])).stdout;
+    assert.equal(stored.trim(), 'feat: add login');
+    assert.ok(!stored.includes('#'));
+    assert.ok(!stored.includes('diff --git'));
+  });
+});

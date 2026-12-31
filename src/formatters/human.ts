@@ -7,6 +7,7 @@
  * @module
  */
 import type { ValidationReport } from '../runner.ts';
+import type { Fix } from '../fix.ts';
 import type { Formatter, FormatOptions } from './types.ts';
 import { headerText, sanitize } from './text.ts';
 
@@ -155,4 +156,21 @@ export const humanFormatter: Formatter = {
 export function formatTooManyWarnings(count: number, max: number, color: boolean): string {
   return style('✖', 'red', color) +
     ` Found ${count} warning(s), exceeds --max-warnings limit of ${max}.\n`;
+}
+
+/** The fix list of a `--fix` run, in front of the report; `''` when nothing was fixed. */
+export function formatFixes(fixes: readonly Fix[], file: string | undefined, color: boolean): string {
+  if (fixes.length === 0) return '';
+  const lines: string[] = [
+    style('✔', 'green', color) +
+      ` Fixed ${fixes.length} problem(s)${file === undefined ? '' : ` in ${sanitize(file)}`}`,
+    '',
+  ];
+  for (const fix of fixes) {
+    lines.push(
+      `  ${style('✔', 'green', color)} ${sanitize(fix.message)} ${style(`[${fix.ruleName}]`, 'dim', color)}`,
+    );
+  }
+  lines.push('');
+  return lines.join('\n') + '\n';
 }
