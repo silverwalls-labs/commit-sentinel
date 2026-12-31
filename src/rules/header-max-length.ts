@@ -1,10 +1,7 @@
 import { defineRule } from './define-rule.ts';
+import { checkMaxOption, type MaxOptions } from './options.ts';
 
-interface HeaderMaxLengthOptions {
-  max?: number;
-}
-
-export const headerMaxLengthRule = defineRule<HeaderMaxLengthOptions>({
+export const headerMaxLengthRule = defineRule<MaxOptions>({
   meta: {
     name: 'header-max-length',
     description: 'Header line must not exceed the maximum length',
@@ -12,13 +9,7 @@ export const headerMaxLengthRule = defineRule<HeaderMaxLengthOptions>({
     requiresGit: false,
     defaultSeverity: 'warn',
   },
-  validateOptions(options) {
-    if (options.max === undefined) return [];
-    if (typeof options.max !== 'number' || !Number.isInteger(options.max) || options.max < 1) {
-      return [{ message: `"max" must be a positive integer, got: ${JSON.stringify(options.max)}.` }];
-    }
-    return [];
-  },
+  validateOptions: checkMaxOption,
   validate({ commit, options }) {
     const max = options.max ?? 100;
     if (commit.header.length <= max) return [];

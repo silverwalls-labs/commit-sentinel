@@ -10,6 +10,16 @@ const execFileAsync = promisify(execFile);
 const MAX_BUFFER = 64 * 1024 * 1024;
 
 /**
+ * Run a git command and return its stdout. Every command gets the same
+ * {@link MAX_BUFFER}. Git's error is let through unchanged — callers read
+ * `stderr` or `code` off it.
+ */
+export async function runGit(args: readonly string[], cwd?: string): Promise<string> {
+  const { stdout } = await execFileAsync('git', [...args], { maxBuffer: MAX_BUFFER, cwd });
+  return stdout;
+}
+
+/**
  * Hex sha source shared by the record parsers so they cannot drift apart:
  * 40 characters in a sha1 repository, 64 in a sha256 one.
  */
@@ -161,12 +171,7 @@ export async function readCommitMessage(ref = 'HEAD'): Promise<string> {
   assertSafeRef(ref);
   // --no-show-signature: a user-level `log.showsignature=true` would prepend
   // signature-verification text to stdout, corrupting the parsed output.
-  const { stdout } = await execFileAsync(
-    'git',
-    ['log', '-1', '--no-show-signature', '--format=%B', ref, '--'],
-    { maxBuffer: 1024 * 1024 },
-  );
-  return stdout;
+  return runGit(['log', '-1', '--no-show-signature', '--format=%B', ref, '--']);
 }
 
 // State format for one commit: sha, author email, author name, committer
@@ -174,9 +179,9 @@ export async function readCommitMessage(ref = 'HEAD'): Promise<string> {
 // because it spans several lines.
 const SINGLE_FORMAT = '%H%n%ae%n%an%n%ce%n%G?%n%GK%n%GG';
 
-// State format for a range: same fields between two NUL delimiters, then the
-// raw message. NUL-split output alternates head and message.
-const RANGE_FORMAT = '%x00%H%n%ae%n%an%n%ce%n%G?%n%GK%n%GG%x00%B';
+// State format for a range: the same fields between two NUL delimiters, then
+// the raw message. NUL-split output alternates head and message.
+const RANGE_FORMAT = `%x00${SINGLE_FORMAT}%x00%B`;
 
 /**
  * Parse the state output of one commit
@@ -227,21 +232,13 @@ export function parseGitMeta(present: boolean, stdout: string): GitMeta {
  */
 export async function readGitMeta(ref = 'HEAD'): Promise<GitMeta> {
   assertSafeRef(ref);
-  const { stdout: headerOutput } = await execFileAsync(
-    'git',
-    ['rev-list', '--header', '--max-count=1', ref, '--'],
-    { maxBuffer: MAX_BUFFER },
-  );
+  const headerOutput = await runGit(['rev-list', '--header', '--max-count=1', ref, '--']);
   const headers = parseSignatureHeaders(headerOutput);
   const sha = headers.keys().next().value!;
   // -1: without it, %GG would also hold the verifier output of every
   // ancestor. --no-show-signature: a user-level `log.showsignature=true`
   // would prepend signature-verification text to stdout, shifting the fields.
-  const { stdout } = await execFileAsync(
-    'git',
-    ['log', '-1', '--no-show-signature', `--format=${SINGLE_FORMAT}`, sha, '--'],
-    { maxBuffer: MAX_BUFFER },
-  );
+  const stdout = await runGit(['log', '-1', '--no-show-signature', `--format=${SINGLE_FORMAT}`, sha, '--']);
   return parseGitMeta(headers.get(sha)!, stdout);
 }
 
@@ -270,9 +267,7 @@ export async function readGitMetaOrNull(ref = 'HEAD'): Promise<GitMeta | null> {
  */
 export async function listCommitsInRange(range: string): Promise<string[]> {
   assertSafeRef(range);
-  const { stdout } = await execFileAsync('git', ['rev-list', '--reverse', '--no-merges', range, '--'], {
-    maxBuffer: 1024 * 1024,
-  });
+  const stdout = await runGit(['rev-list', '--reverse', '--no-merges', range, '--']);
   return stdout.trim().split('\n').filter((line) => line.length > 0);
 }
 
@@ -420,21 +415,13 @@ export function joinCommitRecords(
  */
 export async function readCommitsInRange(range: string): Promise<CommitRecord[]> {
   assertSafeRef(range);
-  const [headerResult, stateResult] = await Promise.all([
-    execFileAsync(
-      'git',
-      ['rev-list', '--header', '--reverse', '--no-merges', range, '--'],
-      { maxBuffer: MAX_BUFFER },
-    ),
-    execFileAsync(
-      'git',
-      ['log', '--reverse', '--no-merges', '--no-show-signature', `--format=${RANGE_FORMAT}`, range, '--'],
-      { maxBuffer: MAX_BUFFER },
-    ),
+  const [headerOutput, stateOutput] = await Promise.all([
+    runGit(['rev-list', '--header', '--reverse', '--no-merges', range, '--']),
+    runGit(['log', '--reverse', '--no-merges', '--no-show-signature', `--format=${RANGE_FORMAT}`, range, '--']),
   ]);
   return joinCommitRecords(
-    parseCommitRecords(stateResult.stdout),
-    parseSignatureHeaders(headerResult.stdout),
+    parseCommitRecords(stateOutput),
+    parseSignatureHeaders(headerOutput),
   );
 }
 
@@ -463,27 +450,19 @@ export async function inspectHistory(
 ): Promise<'complete' | 'incomplete' | 'empty'> {
   assertSafeRef(base);
   try {
-    await execFileAsync('git', ['rev-parse', '--verify', '--quiet', `${base}^{commit}`]);
+    await runGit(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]);
   } catch (err) {
     // --verify --quiet exits 1 when the ref does not resolve; any other
     // failure (outside a repository, git missing) is thrown.
     if ((err as { code?: number }).code === 1) return 'incomplete';
     throw err;
   }
-  const { stdout: first } = await execFileAsync(
-    'git',
-    ['rev-list', '--max-count=1', `${base}..HEAD`, '--'],
-    { maxBuffer: 1024 * 1024 },
-  );
+  const first = await runGit(['rev-list', '--max-count=1', `${base}..HEAD`, '--']);
   if (first.trim() === '') return 'empty';
-  const { stdout: shallow } = await execFileAsync('git', ['rev-parse', '--is-shallow-repository']);
+  const shallow = await runGit(['rev-parse', '--is-shallow-repository']);
   if (shallow.trim() === 'true') {
     // A commit cut by a shallow clone has no parent for git.
-    const { stdout: cut } = await execFileAsync(
-      'git',
-      ['rev-list', '--max-count=1', '--max-parents=0', `${base}..HEAD`, '--'],
-      { maxBuffer: 1024 * 1024 },
-    );
+    const cut = await runGit(['rev-list', '--max-count=1', '--max-parents=0', `${base}..HEAD`, '--']);
     if (cut.trim() !== '') return 'incomplete';
   }
   return 'complete';

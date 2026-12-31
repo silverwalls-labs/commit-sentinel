@@ -1,11 +1,8 @@
 import { defineRule } from './define-rule.ts';
 import { lineExceedsMax } from './line-length.ts';
+import { checkMaxOption, type MaxOptions } from './options.ts';
 
-interface BodyMaxLineLengthOptions {
-  max?: number;
-}
-
-export const bodyMaxLineLengthRule = defineRule<BodyMaxLineLengthOptions>({
+export const bodyMaxLineLengthRule = defineRule<MaxOptions>({
   meta: {
     name: 'body-max-line-length',
     description: 'Body lines must not exceed the maximum length',
@@ -13,13 +10,7 @@ export const bodyMaxLineLengthRule = defineRule<BodyMaxLineLengthOptions>({
     requiresGit: false,
     defaultSeverity: 'warn',
   },
-  validateOptions(options) {
-    if (options.max === undefined) return [];
-    if (typeof options.max !== 'number' || !Number.isInteger(options.max) || options.max < 1) {
-      return [{ message: `"max" must be a positive integer, got: ${JSON.stringify(options.max)}.` }];
-    }
-    return [];
-  },
+  validateOptions: checkMaxOption,
   validate({ commit, options }) {
     if (commit.body === null) return [];
     const max = options.max ?? 100;

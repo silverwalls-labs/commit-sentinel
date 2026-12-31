@@ -3,6 +3,16 @@ import type { RuleConfig } from '../rules/types.ts';
 /** A preset is a named collection of default rule configurations. */
 export type Preset = Record<string, RuleConfig>;
 
+/**
+ * The Conventional Commits types shared by the `conventional` and `hardened`
+ * presets. Spread into a new array in each preset: presets are returned to
+ * users, who could change them.
+ */
+const CONVENTIONAL_TYPES = [
+  'feat', 'fix', 'build', 'ci', 'docs',
+  'perf', 'refactor', 'style', 'test', 'chore', 'revert',
+];
+
 /** Minimal preset: only `feat`, `fix`, `chore`, and `revert` types allowed. */
 export const strict: Preset = {
   'format': 'error',
@@ -15,15 +25,7 @@ export const strict: Preset = {
 /** Conventional Commits preset: all standard types, sensible defaults. */
 export const conventional: Preset = {
   'format': 'error',
-  'type-enum': [
-    'error',
-    {
-      allowed: [
-        'feat', 'fix', 'build', 'ci', 'docs',
-        'perf', 'refactor', 'style', 'test', 'chore', 'revert',
-      ],
-    },
-  ],
+  'type-enum': ['error', { allowed: [...CONVENTIONAL_TYPES] }],
   'header-max-length': ['warn', { max: 100 }],
   'subject-min-length': ['error', { min: 1 }],
   'subject-case': ['warn', { case: 'lower' }],
@@ -61,15 +63,7 @@ export const angular: Preset = {
  */
 export const hardened: Preset = {
   'format': 'error',
-  'type-enum': [
-    'error',
-    {
-      allowed: [
-        'feat', 'fix', 'build', 'ci', 'docs',
-        'perf', 'refactor', 'style', 'test', 'chore', 'revert',
-      ],
-    },
-  ],
+  'type-enum': ['error', { allowed: [...CONVENTIONAL_TYPES] }],
   'scope-enum': 'error',
   'scope-pattern': 'error',
   'scope-required': 'error',

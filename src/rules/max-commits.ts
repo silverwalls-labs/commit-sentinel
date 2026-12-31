@@ -1,8 +1,5 @@
 import { defineRule } from './define-rule.ts';
-
-interface MaxCommitsOptions {
-  max?: number;
-}
+import { checkMaxOption, type MaxOptions } from './options.ts';
 
 const DEFAULT_MAX = 10;
 
@@ -14,7 +11,7 @@ const DEFAULT_MAX = 10;
  * Merge commits never count toward the limit by design: ranges are
  * enumerated with `git rev-list --no-merges` (see `listCommitsInRange`).
  */
-export const maxCommitsRule = defineRule<MaxCommitsOptions>({
+export const maxCommitsRule = defineRule<MaxOptions>({
   meta: {
     name: 'max-commits',
     description: 'Range must not contain more than the maximum number of commits',
@@ -22,13 +19,7 @@ export const maxCommitsRule = defineRule<MaxCommitsOptions>({
     requiresGit: false,
     defaultSeverity: 'error',
   },
-  validateOptions(options) {
-    if (options.max === undefined) return [];
-    if (typeof options.max !== 'number' || !Number.isInteger(options.max) || options.max < 1) {
-      return [{ message: `"max" must be a positive integer, got: ${JSON.stringify(options.max)}.` }];
-    }
-    return [];
-  },
+  validateOptions: checkMaxOption,
   // Range-scoped: per-commit validation never reports anything.
   validate() {
     return [];

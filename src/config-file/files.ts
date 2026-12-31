@@ -41,14 +41,16 @@ export async function readJsonFile(path: string): Promise<unknown> {
 }
 
 /**
+ * Whether `value` is a non-null, non-array object.
+ */
+export function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
  * Whether `value` is a non-null, non-array object that has `name` as an own
  * property — an inherited name does not count.
  */
 export function hasOwnField(value: unknown, name: string): value is Record<string, unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.hasOwn(value, name)
-  );
+  return isObject(value) && Object.hasOwn(value, name);
 }

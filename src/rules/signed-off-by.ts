@@ -1,5 +1,6 @@
 import { defineRule } from './define-rule.ts';
 import { isNameAndEmail } from './identity.ts';
+import type { RuleProblem } from './types.ts';
 
 export const signedOffByRule = defineRule({
   meta: {
@@ -24,7 +25,7 @@ export const signedOffByRule = defineRule({
       ];
     }
 
-    const problems: { message: string; suggestion?: string }[] = [];
+    const problems: RuleProblem[] = [];
     for (const footer of signOffs) {
       if (!isNameAndEmail(footer.value.trim())) {
         problems.push({

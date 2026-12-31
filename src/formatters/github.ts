@@ -11,7 +11,7 @@
  * @module
  */
 import type { ValidationReport } from '../runner.ts';
-import { sanitize } from './human.ts';
+import { headerText, sanitize } from './text.ts';
 
 /** Escape annotation text the way `@actions/core` does — `%` first. */
 function escapeText(text: string): string {
@@ -34,7 +34,7 @@ function annotationText(report: ValidationReport, quiet: boolean): string {
   const lines: string[] = [];
   // Range and description reports name their target in the title, not a header.
   if (report.kind === undefined) {
-    lines.push(report.commit.header.length > 0 ? report.commit.header : '<empty>');
+    lines.push(headerText(report.commit));
   }
   for (const result of report.results) {
     // Quiet lists errors only, exactly like the human output.

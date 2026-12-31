@@ -1,5 +1,6 @@
 import { defineRule } from './define-rule.ts';
 import { isNameAndEmail } from './identity.ts';
+import type { RuleProblem } from './types.ts';
 
 /**
  * Every `Co-authored-by` line after the header. The raw message is read
@@ -23,7 +24,7 @@ export const coAuthoredByRule = defineRule({
     defaultSeverity: 'error',
   },
   validate({ commit }) {
-    const problems: { message: string; suggestion?: string }[] = [];
+    const problems: RuleProblem[] = [];
     // One problem per distinct bad value, compared after trimming.
     const reported = new Set<string>();
     // Split on every line terminator, not /\r?\n/ alone: `.` in the token

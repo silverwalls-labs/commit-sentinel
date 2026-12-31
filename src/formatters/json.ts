@@ -7,3 +7,11 @@ export const jsonFormatter: Formatter = {
     return JSON.stringify(report, null, 2) + '\n';
   },
 };
+
+/**
+ * Serialize a list of reports as one JSON array — the document a range
+ * validation prints.
+ */
+export function formatJsonReports(reports: readonly ValidationReport[]): string {
+  return JSON.stringify(reports, null, 2) + '\n';
+}

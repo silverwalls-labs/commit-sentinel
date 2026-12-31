@@ -1,4 +1,6 @@
 import { defineRule } from './define-rule.ts';
+import { isBreakingFooter } from '../parser.ts';
+import type { RuleProblem } from './types.ts';
 
 interface BreakingChangeOptions {
   requireFooter?: boolean;
@@ -20,12 +22,10 @@ export const breakingChangeRule = defineRule<BreakingChangeOptions>({
     return [];
   },
   validate({ commit, options }) {
-    const problems: { message: string; suggestion?: string }[] = [];
+    const problems: RuleProblem[] = [];
     const requireFooter = options.requireFooter ?? false;
 
-    const breakingFooters = commit.footers.filter(
-      (f) => f.token === 'BREAKING CHANGE' || f.token === 'BREAKING-CHANGE',
-    );
+    const breakingFooters = commit.footers.filter(isBreakingFooter);
 
     // If ! marker is present and footer is required, check for footer
     if (commit.breaking && requireFooter && breakingFooters.length === 0) {

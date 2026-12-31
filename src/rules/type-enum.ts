@@ -1,10 +1,7 @@
 import { defineRule } from './define-rule.ts';
+import { checkAllowedOption, type AllowedOptions } from './options.ts';
 
-interface TypeEnumOptions {
-  allowed?: string[];
-}
-
-export const typeEnumRule = defineRule<TypeEnumOptions>({
+export const typeEnumRule = defineRule<AllowedOptions>({
   meta: {
     name: 'type-enum',
     description: 'Type must be one of the allowed values',
@@ -12,20 +9,7 @@ export const typeEnumRule = defineRule<TypeEnumOptions>({
     requiresGit: false,
     defaultSeverity: 'error',
   },
-  validateOptions(options) {
-    if (options.allowed === undefined) return [];
-    if (!Array.isArray(options.allowed)) {
-      return [{ message: '"allowed" must be an array of strings.' }];
-    }
-    const invalid = options.allowed.filter((v) => typeof v !== 'string');
-    if (invalid.length > 0) {
-      return [{ message: `"allowed" must contain only strings, got: ${invalid.map((v) => typeof v).join(', ')}.` }];
-    }
-    if (options.allowed.length === 0) {
-      return [{ message: '"allowed" must not be empty — to disable the rule, set it to \'off\' instead.' }];
-    }
-    return [];
-  },
+  validateOptions: checkAllowedOption,
   validate({ commit, options }) {
     if (commit.type === null) return [];
     const allowed = options.allowed ?? [];
