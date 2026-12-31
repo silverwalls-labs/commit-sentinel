@@ -1,16 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { signedOffByRule } from '../../../src/rules/signed-off-by.ts';
 import { valid } from '../../fixtures/messages.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string) {
-  return signedOffByRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: {},
-  });
-}
+const run = (message: string) => checkMessage(signedOffByRule, message);
 
 describe('signed-off-by rule', () => {
   it('rejects a message without footers', () => {

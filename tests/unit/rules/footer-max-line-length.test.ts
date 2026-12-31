@@ -1,15 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { footerMaxLineLengthRule } from '../../../src/rules/footer-max-line-length.ts';
+import { checkMessage, describeLimitOption } from '../../helpers/rule.ts';
 
-function run(message: string, max: number) {
-  return footerMaxLineLengthRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: { max },
-  });
-}
+const run = (message: string, max: number) => checkMessage(footerMaxLineLengthRule, message, { max });
 
 describe('footer-max-line-length rule', () => {
   it('skips when no footers', () => {
@@ -66,35 +60,5 @@ describe('footer-max-line-length rule', () => {
     assert.equal(run(`feat: add\r\n\r\nReviewed-by: ${'a'.repeat(101)}`, 100).length, 1);
   });
 
-  describe('validateOptions', () => {
-    it('returns empty for valid options', () => {
-      assert.equal(footerMaxLineLengthRule.validateOptions!({ max: 100 }).length, 0);
-    });
-
-    it('returns empty for default options', () => {
-      assert.equal(footerMaxLineLengthRule.validateOptions!({}).length, 0);
-    });
-
-    it('reports non-integer max', () => {
-      const problems = footerMaxLineLengthRule.validateOptions!({ max: 3.5 });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-
-    it('reports negative max', () => {
-      assert.equal(footerMaxLineLengthRule.validateOptions!({ max: -1 }).length, 1);
-    });
-
-    it('reports zero max', () => {
-      const problems = footerMaxLineLengthRule.validateOptions!({ max: 0 });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-
-    it('reports string max', () => {
-      const problems = footerMaxLineLengthRule.validateOptions!({ max: 'big' as unknown as number });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-  });
+  describeLimitOption(footerMaxLineLengthRule, 'max', { valid: [100], invalid: [3.5, -1, 0, 'big'] });
 });

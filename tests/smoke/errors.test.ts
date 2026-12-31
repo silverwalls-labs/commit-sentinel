@@ -1,31 +1,22 @@
 import { strict as assert } from 'node:assert';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import { run } from '../../src/cli.ts';
 import { clearCiEnv } from '../helpers/ci-env.ts';
-import { isolateGit } from '../helpers/git-env.ts';
+import { useIsolatedGit } from '../helpers/git-env.ts';
+import { useTempDir } from '../helpers/temp-dir.ts';
 
 // Ambient CI variables would change what a plain run() checks.
 clearCiEnv();
 
 describe('CLI error output', () => {
   let dir: string;
-  let previousCwd: string;
-  let restoreGit: () => void;
 
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-errors-'));
-    previousCwd = process.cwd();
-    restoreGit = isolateGit();
+  useIsolatedGit();
+  useTempDir('commit-sentinel-errors-', (path) => {
+    dir = path;
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    restoreGit();
-    await rm(dir, { recursive: true, force: true });
   });
 
   describe('an unknown option', () => {

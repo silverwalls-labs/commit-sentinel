@@ -1,10 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
-import { signedRule } from '../../../src/rules/signed.ts';
 import type { SignatureStatus } from '../../../src/git.ts';
-
-const commit = parseCommit('feat: add login');
+import { signedRule } from '../../../src/rules/signed.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
 interface Row {
   status: SignatureStatus;
@@ -63,7 +61,7 @@ const ROWS: Row[] = [
 
 describe('signed rule', () => {
   it('returns empty when git is null', () => {
-    const problems = signedRule.validate({ commit, git: null, options: {} });
+    const problems = checkMessage(signedRule, 'feat: add login');
     assert.equal(problems.length, 0);
   });
 
@@ -71,11 +69,12 @@ describe('signed rule', () => {
     describe(`status ${row.status}`, () => {
       for (const mode of ['present', 'valid'] as const) {
         it(`${mode} mode ${row[mode] ? 'passes' : 'fails with its message'}`, () => {
-          const problems = signedRule.validate({
-            commit,
-            git: { authorEmail: 'a@b.com', signed: row.status !== 'none', signature: row.status },
-            options: { require: mode },
-          });
+          const problems = checkMessage(
+            signedRule,
+            'feat: add login',
+            { require: mode },
+            { authorEmail: 'a@b.com', signed: row.status !== 'none', signature: row.status },
+          );
           if (row[mode]) {
             assert.deepEqual(problems, []);
           } else {
@@ -89,20 +88,22 @@ describe('signed rule', () => {
   }
 
   it('defaults to present mode', () => {
-    const problems = signedRule.validate({
-      commit,
-      git: { authorEmail: 'a@b.com', signed: true, signature: 'unchecked' },
-      options: {},
-    });
+    const problems = checkMessage(
+      signedRule,
+      'feat: add login',
+      {},
+      { authorEmail: 'a@b.com', signed: true, signature: 'unchecked' },
+    );
     assert.deepEqual(problems, []);
   });
 
   it('treats hand-built signed metadata without signature as unchecked', () => {
-    const problems = signedRule.validate({
-      commit,
-      git: { authorEmail: 'a@b.com', signed: true },
-      options: { require: 'valid' },
-    });
+    const problems = checkMessage(
+      signedRule,
+      'feat: add login',
+      { require: 'valid' },
+      { authorEmail: 'a@b.com', signed: true },
+    );
     assert.equal(problems.length, 1);
     assert.equal(
       problems[0]!.message,
@@ -111,11 +112,12 @@ describe('signed rule', () => {
   });
 
   it('treats hand-built unsigned metadata without signature as none', () => {
-    const problems = signedRule.validate({
-      commit,
-      git: { authorEmail: 'a@b.com', signed: false },
-      options: {},
-    });
+    const problems = checkMessage(
+      signedRule,
+      'feat: add login',
+      {},
+      { authorEmail: 'a@b.com', signed: false },
+    );
     assert.equal(problems.length, 1);
     assert.equal(problems[0]!.message, 'Commit is not signed.');
   });

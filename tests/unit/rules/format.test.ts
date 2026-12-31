@@ -1,12 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { formatRule } from '../../../src/rules/format.ts';
 import { valid, invalid } from '../../fixtures/messages.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string) {
-  return formatRule.validate({ commit: parseCommit(message), git: null, options: {} });
-}
+const run = (message: string) => checkMessage(formatRule, message);
 
 describe('format rule', () => {
   it('accepts valid conventional commit', () => {

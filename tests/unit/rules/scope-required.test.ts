@@ -1,11 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { scopeRequiredRule } from '../../../src/rules/scope-required.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string) {
-  return scopeRequiredRule.validate({ commit: parseCommit(message), git: null, options: {} });
-}
+const run = (message: string) => checkMessage(scopeRequiredRule, message);
 
 describe('scope-required rule', () => {
   it('accepts commit with scope', () => {

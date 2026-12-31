@@ -1,25 +1,11 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { humanFormatter } from '../../../src/formatters/human.ts';
-import { parseCommit } from '../../../src/parser.ts';
-import type { ValidationReport } from '../../../src/runner.ts';
+import { makeReport, ruleResult } from '../../helpers/report.ts';
 
 describe('humanFormatter sanitizing', () => {
   it('strips control characters from the header of an invalid commit', () => {
-    const report: ValidationReport = {
-      valid: false,
-      commit: parseCommit('bad\x1b[31m\x07header'),
-      results: [
-        {
-          ruleName: 'format',
-          severity: 'error',
-          problems: [{ message: 'Bad format.' }],
-        },
-      ],
-      errorCount: 1,
-      warningCount: 0,
-      skippedGitRules: [],
-    };
+    const report = makeReport('bad\x1b[31m\x07header', [ruleResult('format', 'error', 'Bad format.')]);
 
     const output = humanFormatter.format(report, { color: false });
 

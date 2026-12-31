@@ -1,15 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { breakingChangeRule } from '../../../src/rules/breaking-change.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string, requireFooter = false) {
-  return breakingChangeRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: { requireFooter },
-  });
-}
+const run = (message: string, requireFooter = false) =>
+  checkMessage(breakingChangeRule, message, { requireFooter });
 
 describe('breaking-change rule', () => {
   it('passes for non-breaking commit', () => {

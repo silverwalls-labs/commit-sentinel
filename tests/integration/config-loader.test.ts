@@ -1,12 +1,13 @@
 import { strict as assert } from 'node:assert';
-import { describe, it, beforeEach, afterEach } from 'node:test';
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { describe, it } from 'node:test';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { loadConfig } from '../../src/config/loader.ts';
 import { defaultIgnores } from '../../src/ignores.ts';
 import { validate } from '../../src/runner.ts';
 import { INDEX_URL } from '../helpers/index-url.ts';
+import { hasAbove, useTempDir } from '../helpers/temp-dir.ts';
 
 /** A minimal plugin rule as inline config-file source. */
 function pluginSource(name: string, defaultSeverity = 'error'): string {
@@ -30,14 +31,10 @@ function pluginSource(name: string, defaultSeverity = 'error'): string {
 describe('loadConfig', () => {
   let dir: string;
 
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-config-'));
+  useTempDir('commit-sentinel-config-', async (path) => {
+    dir = path;
     // Pin the walk boundary so tests never escape the fixture into the host filesystem.
     await mkdir(join(dir, '.git'));
-  });
-
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('falls back to strict preset when no config file', async () => {
@@ -958,30 +955,6 @@ describe('loadConfig', () => {
       assert.deepEqual(config.rules['subject-max-length']!.options, { max: 46 });
     });
 
-    /** Whether any entry exists at `path` (plain existence, any kind). */
-    async function entryExists(path: string): Promise<boolean> {
-      try {
-        await access(path);
-        return true;
-      } catch {
-        return false;
-      }
-    }
-
-    /**
-     * Whether any directory at or above `startDir` contains a `.git` entry.
-     * Independent oracle for tests whose fixture lives under the host's
-     * tmpdir: whether a stray `.git` exists above it depends on the machine.
-     */
-    async function hasGitAbove(startDir: string): Promise<boolean> {
-      for (let d = startDir; ; ) {
-        if (await entryExists(join(d, '.git'))) return true;
-        const parent = dirname(d);
-        if (parent === d) return false;
-        d = parent;
-      }
-    }
-
     it('ignores an ancestor config when no .git exists up to the filesystem root', async () => {
       // The fixture deliberately has no .git marker. Whether a stray .git
       // exists above the tmpdir depends on the host (e.g. a dotfiles-managed
@@ -994,7 +967,7 @@ describe('loadConfig', () => {
         await mkdir(child);
 
         const config = await loadConfig(child);
-        if (await hasGitAbove(outside)) {
+        if (await hasAbove(outside, '.git')) {
           // Host .git above the fixture: the boundary sits above the config,
           // so the walk correctly applies it.
           assert.deepEqual(config.rules['subject-max-length']!.options, { max: 50 });
@@ -1016,7 +989,7 @@ describe('loadConfig', () => {
       // coincide, so skip the discrimination there.
       const outside = await mkdtemp(join(tmpdir(), 'commit-sentinel-start-config-'));
       try {
-        if (await hasGitAbove(outside)) {
+        if (await hasAbove(outside, '.git')) {
           t.skip('host has a .git above tmpdir; start-directory discrimination not possible');
           return;
         }

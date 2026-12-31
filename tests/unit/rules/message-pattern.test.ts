@@ -2,14 +2,10 @@ import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { parseCommit } from '../../../src/parser.ts';
 import { messagePatternRule } from '../../../src/rules/message-pattern.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string, pattern?: string) {
-  return messagePatternRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: pattern === undefined ? {} : { pattern },
-  });
-}
+const run = (message: string, pattern?: string) =>
+  checkMessage(messagePatternRule, message, pattern === undefined ? {} : { pattern });
 
 const FULL_MESSAGE_PATTERN = String.raw`^feat: add x\n\nbecause\n\nRefs #1$`;
 

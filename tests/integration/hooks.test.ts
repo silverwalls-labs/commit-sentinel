@@ -1,25 +1,21 @@
 import { strict as assert } from 'node:assert';
-import { execFile } from 'node:child_process';
 import {
-  access,
   chmod,
   lstat,
   mkdir,
-  mkdtemp,
   readFile,
   realpath,
   rm,
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { beforeEach, describe, it } from 'node:test';
 import { HOOK_SCRIPT, installHook, uninstallHook } from '../../src/hooks.ts';
-import { hookEnv, isolateGit } from '../helpers/git-env.ts';
-
-const execFileAsync = promisify(execFile);
+import { saveEnv } from '../helpers/env.ts';
+import { gitIn } from '../helpers/fixture-repo.ts';
+import { hookEnv, useIsolatedGit } from '../helpers/git-env.ts';
+import { entryExists, hasAbove, useTempDir } from '../helpers/temp-dir.ts';
 
 /**
  * The help `installHook` appends to both of its errors, mirrored here to pin
@@ -29,53 +25,22 @@ const INSTALL_HELP = `To check messages, add this line to the commit-msg hook yo
   npx --no -- @silverwalls-labs/commit-sentinel --file "$1" || exit 1
 Husky and lefthook: https://github.com/silverwalls-labs/commit-sentinel/blob/main/docs/integrations.md`;
 
-/** Whether any entry exists at `path` (plain existence, any kind). */
-async function entryExists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether any directory at or above `startDir` contains an entry named
- * `name`. Independent oracle for fixtures under the host's tmpdir: what lies
- * above them depends on the machine.
- */
-async function hasAbove(startDir: string, name: string): Promise<boolean> {
-  for (let dir = startDir; ; ) {
-    if (await entryExists(join(dir, name))) return true;
-    const parent = dirname(dir);
-    if (parent === dir) return false;
-    dir = parent;
-  }
-}
-
 describe('hooks', () => {
   let root: string;
-  let restoreGit: () => void;
 
-  const git = (args: string[], cwd: string = root) =>
-    execFileAsync('git', args, { cwd, env: hookEnv });
+  const git = (args: string[], cwd: string = root) => gitIn(cwd, args, hookEnv);
 
   const initRepo = (dir: string = root) => git(['init', '-q', '-b', 'main'], dir);
 
   /** The commit-msg hook path in the repository's own hooks directory. */
   const hookPath = (dir: string = root) => join(dir, '.git', 'hooks', 'commit-msg');
 
-  beforeEach(async () => {
-    // installHook/uninstallHook spawn git with the process environment, so
-    // keep it away from the user's own git configuration and repositories.
-    restoreGit = isolateGit();
+  // installHook/uninstallHook spawn git with the process environment, so
+  // keep it away from the user's own git configuration and repositories.
+  useIsolatedGit();
+  useTempDir('commit-sentinel-cmsg-', async (path) => {
     // realpath: git prints resolved paths, and the tmpdir may be a symlink.
-    root = await realpath(await mkdtemp(join(tmpdir(), 'commit-sentinel-cmsg-')));
-  });
-
-  afterEach(async () => {
-    restoreGit();
-    await rm(root, { recursive: true, force: true });
+    root = await realpath(path);
   });
 
   describe('installHook in a fresh repository', () => {
@@ -117,10 +82,7 @@ describe('hooks', () => {
     });
 
     it('installs into the main repository from a linked worktree', async () => {
-      await git([
-        '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'commit', '--allow-empty', '-m', 'chore: root',
-      ]);
+      await git(['commit', '--allow-empty', '-m', 'chore: root']);
       const wt = join(root, 'wt');
       await git(['worktree', 'add', '-b', 'linked', wt]);
       const result = await installHook(wt);
@@ -365,7 +327,7 @@ describe('hooks', () => {
 
     it('git missing from PATH', async () => {
       await initRepo();
-      const previousPath = process.env.PATH;
+      const restorePath = saveEnv(['PATH']);
       const emptyBin = join(root, 'empty-bin');
       await mkdir(emptyBin);
       process.env.PATH = emptyBin;
@@ -381,8 +343,7 @@ describe('hooks', () => {
           },
         );
       } finally {
-        if (previousPath === undefined) delete process.env.PATH;
-        else process.env.PATH = previousPath;
+        restorePath();
       }
     });
 

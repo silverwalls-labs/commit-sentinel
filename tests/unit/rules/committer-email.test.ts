@@ -1,35 +1,32 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
+import type { GitMeta } from '../../../src/git.ts';
 import { committerEmailRule } from '../../../src/rules/committer-email.ts';
+import type { PatternOptions } from '../../../src/rules/pattern.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-const commit = parseCommit('feat: add login');
+const run = (git: GitMeta | null, options: PatternOptions) =>
+  checkMessage(committerEmailRule, 'feat: add login', options, git);
 
 describe('committer-email rule', () => {
   it('returns empty when git is null', () => {
-    const problems = committerEmailRule.validate({
-      commit,
-      git: null,
-      options: { pattern: '@company\\.com$' },
-    });
+    const problems = run(null, { pattern: '@company\\.com$' });
     assert.equal(problems.length, 0);
   });
 
   it('accepts an email matching the pattern', () => {
-    const problems = committerEmailRule.validate({
-      commit,
-      git: { authorEmail: 'ada@example.com', committerEmail: 'bob@company.com', signed: false },
-      options: { pattern: '@company\\.com$' },
-    });
+    const problems = run(
+      { authorEmail: 'ada@example.com', committerEmail: 'bob@company.com', signed: false },
+      { pattern: '@company\\.com$' },
+    );
     assert.equal(problems.length, 0);
   });
 
   it('rejects an email not matching the pattern with the exact message', () => {
-    const problems = committerEmailRule.validate({
-      commit,
-      git: { authorEmail: 'ada@example.com', committerEmail: 'root@example.com', signed: false },
-      options: { pattern: '@company\\.com$' },
-    });
+    const problems = run(
+      { authorEmail: 'ada@example.com', committerEmail: 'root@example.com', signed: false },
+      { pattern: '@company\\.com$' },
+    );
     assert.equal(problems.length, 1);
     assert.equal(
       problems[0]!.message,
@@ -43,30 +40,27 @@ describe('committer-email rule', () => {
   });
 
   it('returns empty when the metadata has no committer email', () => {
-    const problems = committerEmailRule.validate({
-      commit,
-      git: { authorEmail: 'ada@example.com', signed: false },
-      options: { pattern: '@company\\.com$' },
-    });
+    const problems = run(
+      { authorEmail: 'ada@example.com', signed: false },
+      { pattern: '@company\\.com$' },
+    );
     assert.equal(problems.length, 0);
   });
 
   it('reports an invalid regex as a problem instead of throwing', () => {
-    const problems = committerEmailRule.validate({
-      commit,
-      git: { authorEmail: 'ada@example.com', committerEmail: 'bob@company.com', signed: false },
-      options: { pattern: '(' },
-    });
+    const problems = run(
+      { authorEmail: 'ada@example.com', committerEmail: 'bob@company.com', signed: false },
+      { pattern: '(' },
+    );
     assert.equal(problems.length, 1);
     assert.equal(problems[0]!.message, 'Invalid committer-email pattern: "(".');
   });
 
   it('defaults to matching any email', () => {
-    const problems = committerEmailRule.validate({
-      commit,
-      git: { authorEmail: 'ada@example.com', committerEmail: 'root@example.com', signed: false },
-      options: {},
-    });
+    const problems = run(
+      { authorEmail: 'ada@example.com', committerEmail: 'root@example.com', signed: false },
+      {},
+    );
     assert.equal(problems.length, 0);
   });
 

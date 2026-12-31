@@ -1,47 +1,13 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { formatGitHubAnnotations } from '../../../src/formatters/github.ts';
-import { parseCommit } from '../../../src/parser.ts';
-import type { RuleResult, ValidationReport } from '../../../src/runner.ts';
+import { makeReport, ruleResult } from '../../helpers/report.ts';
 
 const SHA = 'abcdef1234567890abcdef1234567890abcdef12';
 
-function makeReport(input: {
-  header?: string;
-  sha?: string;
-  kind?: 'range' | 'pr-body';
-  range?: string;
-  valid?: boolean;
-  results?: ValidationReport['results'];
-  errorCount?: number;
-  warningCount?: number;
-  ignored?: boolean;
-}): ValidationReport {
-  return {
-    valid: input.valid ?? false,
-    commit: parseCommit(input.header ?? 'feat: add login'),
-    results: input.results ?? [],
-    errorCount: input.errorCount ?? 0,
-    warningCount: input.warningCount ?? 0,
-    skippedGitRules: [],
-    ...(input.sha !== undefined ? { sha: input.sha } : {}),
-    ...(input.kind !== undefined ? { kind: input.kind } : {}),
-    ...(input.range !== undefined ? { range: input.range } : {}),
-    ...(input.ignored === true ? { ignored: true } : {}),
-  };
-}
+const formatError = ruleResult('format', 'error', { message: 'Bad format.', suggestion: 'Fix it.' });
 
-const formatError: RuleResult = {
-  ruleName: 'format',
-  severity: 'error',
-  problems: [{ message: 'Bad format.', suggestion: 'Fix it.' }],
-};
-
-const caseWarning: RuleResult = {
-  ruleName: 'subject-case',
-  severity: 'warn',
-  problems: [{ message: 'Must start with lowercase.' }],
-};
+const caseWarning = ruleResult('subject-case', 'warn', 'Must start with lowercase.');
 
 /** The runner unescapes %0D, then %0A, then %25 last. */
 function runnerUnescape(text: string): string {
@@ -62,7 +28,7 @@ describe('formatGitHubAnnotations', () => {
 
   it('annotates an invalid commit with its sha as an error', () => {
     const output = formatGitHubAnnotations([
-      makeReport({ header: 'bad message', sha: SHA, results: [formatError], errorCount: 1 }),
+      makeReport('bad message', [formatError], { sha: SHA }),
     ]);
     assert.equal(
       output,
@@ -72,13 +38,7 @@ describe('formatGitHubAnnotations', () => {
 
   it('annotates a valid commit with warnings as a warning', () => {
     const output = formatGitHubAnnotations([
-      makeReport({
-        header: 'feat: Add login',
-        sha: SHA,
-        valid: true,
-        results: [caseWarning],
-        warningCount: 1,
-      }),
+      makeReport('feat: Add login', [caseWarning], { sha: SHA }),
     ]);
     assert.equal(
       output,
@@ -88,48 +48,36 @@ describe('formatGitHubAnnotations', () => {
 
   it('uses "Commit message" as the title when there is no sha', () => {
     const output = formatGitHubAnnotations([
-      makeReport({ header: 'bad message', results: [formatError], errorCount: 1 }),
+      makeReport('bad message', [formatError]),
     ]);
     assert.ok(output.startsWith('::error title=Commit message::'));
   });
 
   it('titles a range report after its range, without a header line', () => {
     const output = formatGitHubAnnotations([
-      makeReport({
-        kind: 'range',
-        range: 'main..HEAD',
-        results: [formatError],
-        errorCount: 1,
-      }),
+      makeReport('feat: add login', [formatError], { kind: 'range', range: 'main..HEAD' }),
     ]);
     assert.equal(output, '::error title=Commit range main..HEAD::Bad format. [format]%0ASuggestion: Fix it.\n');
   });
 
   it('titles a description report, without a header line', () => {
     const output = formatGitHubAnnotations([
-      makeReport({ kind: 'pr-body', results: [formatError], errorCount: 1 }),
+      makeReport('feat: add login', [formatError], { kind: 'pr-body' }),
     ]);
     assert.equal(output, '::error title=Pull request description::Bad format. [format]%0ASuggestion: Fix it.\n');
   });
 
   it('lists several problems, with and without a suggestion', () => {
     const output = formatGitHubAnnotations([
-      makeReport({
-        header: 'bad message',
-        results: [
-          {
-            ruleName: 'format',
-            severity: 'error',
-            problems: [
-              { message: 'First problem.', suggestion: 'First suggestion.' },
-              { message: 'Second problem.' },
-            ],
-          },
-          caseWarning,
-        ],
-        errorCount: 2,
-        warningCount: 1,
-      }),
+      makeReport('bad message', [
+        ruleResult(
+          'format',
+          'error',
+          { message: 'First problem.', suggestion: 'First suggestion.' },
+          'Second problem.',
+        ),
+        caseWarning,
+      ]),
     ]);
     assert.equal(
       output,
@@ -140,22 +88,22 @@ describe('formatGitHubAnnotations', () => {
 
   it('marks an empty header as <empty>', () => {
     const output = formatGitHubAnnotations([
-      makeReport({ header: '', results: [formatError], errorCount: 1 }),
+      makeReport('', [formatError]),
     ]);
     assert.ok(output.startsWith('::error title=Commit message::<empty>%0A'));
   });
 
   it('gives nothing for an ignored report', () => {
-    assert.equal(formatGitHubAnnotations([makeReport({ ignored: true, valid: true })]), '');
+    assert.equal(formatGitHubAnnotations([makeReport('feat: add login', [], { ignored: true })]), '');
   });
 
   it('gives nothing for a valid report without warnings', () => {
-    assert.equal(formatGitHubAnnotations([makeReport({ valid: true })]), '');
+    assert.equal(formatGitHubAnnotations([makeReport('feat: add login')]), '');
   });
 
   it('gives nothing for a valid report with warnings under quiet', () => {
     const output = formatGitHubAnnotations(
-      [makeReport({ valid: true, results: [caseWarning], warningCount: 1 })],
+      [makeReport('feat: add login', [caseWarning])],
       { quiet: true },
     );
     assert.equal(output, '');
@@ -163,7 +111,7 @@ describe('formatGitHubAnnotations', () => {
 
   it('lists only errors of an invalid report under quiet', () => {
     const output = formatGitHubAnnotations(
-      [makeReport({ header: 'bad message', results: [formatError, caseWarning], errorCount: 1, warningCount: 1 })],
+      [makeReport('bad message', [formatError, caseWarning])],
       { quiet: true },
     );
     assert.equal(
@@ -174,16 +122,16 @@ describe('formatGitHubAnnotations', () => {
 
   it('treats a missing options argument as not quiet', () => {
     const output = formatGitHubAnnotations([
-      makeReport({ valid: true, results: [caseWarning], warningCount: 1 }),
+      makeReport('feat: add login', [caseWarning]),
     ]);
     assert.ok(output.startsWith('::warning '));
   });
 
   it('annotates several reports in order, one line each', () => {
     const output = formatGitHubAnnotations([
-      makeReport({ header: 'bad message', sha: SHA, results: [formatError], errorCount: 1 }),
-      makeReport({ header: 'feat: Add login', valid: true, results: [caseWarning], warningCount: 1 }),
-      makeReport({ valid: true }),
+      makeReport('bad message', [formatError], { sha: SHA }),
+      makeReport('feat: Add login', [caseWarning]),
+      makeReport('feat: add login'),
     ]);
     const lines = output.split('\n');
     assert.equal(lines.length, 3); // two annotations + the trailing empty item
@@ -194,17 +142,9 @@ describe('formatGitHubAnnotations', () => {
 
   it('escapes %, CR and LF in the text, and : and , in the title', () => {
     const output = formatGitHubAnnotations([
-      makeReport({
+      makeReport('feat: add login', [ruleResult('format', 'error', '100%\r\nSure: yes, :: no')], {
         kind: 'range',
         range: 'a:b,c',
-        results: [
-          {
-            ruleName: 'format',
-            severity: 'error',
-            problems: [{ message: '100%\r\nSure: yes, :: no' }],
-          },
-        ],
-        errorCount: 1,
       }),
     ]);
     assert.equal(
@@ -215,11 +155,9 @@ describe('formatGitHubAnnotations', () => {
 
   it('keeps :: unescaped in the text but escapes it in the title', () => {
     const output = formatGitHubAnnotations([
-      makeReport({
+      makeReport('feat: add login', [ruleResult('format', 'error', 'x::y')], {
         kind: 'range',
         range: 'a::b',
-        results: [{ ruleName: 'format', severity: 'error', problems: [{ message: 'x::y' }] }],
-        errorCount: 1,
       }),
     ]);
     const { title, text } = parts(output.trimEnd());
@@ -229,11 +167,7 @@ describe('formatGitHubAnnotations', () => {
 
   it('removes control characters before escaping', () => {
     const output = formatGitHubAnnotations([
-      makeReport({
-        header: 'feat: a\x1b[31mb',
-        results: [{ ruleName: 'format', severity: 'error', problems: [{ message: 'bad\x07news' }] }],
-        errorCount: 1,
-      }),
+      makeReport('feat: a\x1b[31mb', [ruleResult('format', 'error', 'bad\x07news')]),
     ]);
     assert.equal(
       output,
@@ -245,11 +179,7 @@ describe('formatGitHubAnnotations', () => {
     // A header that already looks escaped must not be double-unescaped:
     // % is escaped first, so the runner reads %250A as %0A only at the end.
     const output = formatGitHubAnnotations([
-      makeReport({
-        header: 'fix: 100%0Aboom',
-        results: [{ ruleName: 'format', severity: 'error', problems: [{ message: 'Bad format.' }] }],
-        errorCount: 1,
-      }),
+      makeReport('fix: 100%0Aboom', [ruleResult('format', 'error', 'Bad format.')]),
     ]);
     const { text } = parts(output.trimEnd());
     assert.equal(runnerUnescape(text).split('\n')[0], 'fix: 100%0Aboom');

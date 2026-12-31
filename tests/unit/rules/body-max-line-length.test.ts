@@ -1,15 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { bodyMaxLineLengthRule } from '../../../src/rules/body-max-line-length.ts';
+import { checkMessage, describeLimitOption } from '../../helpers/rule.ts';
 
-function run(message: string, max: number) {
-  return bodyMaxLineLengthRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: { max },
-  });
-}
+const run = (message: string, max: number) => checkMessage(bodyMaxLineLengthRule, message, { max });
 
 describe('body-max-line-length rule', () => {
   it('accepts body within limit', () => {
@@ -49,36 +43,5 @@ describe('body-max-line-length rule', () => {
     assert.equal(problems.length, 1);
   });
 
-  describe('validateOptions', () => {
-    it('returns empty for valid options', () => {
-      assert.equal(bodyMaxLineLengthRule.validateOptions!({ max: 100 }).length, 0);
-    });
-
-    it('returns empty for default options', () => {
-      assert.equal(bodyMaxLineLengthRule.validateOptions!({}).length, 0);
-    });
-
-    it('reports non-integer max', () => {
-      const problems = bodyMaxLineLengthRule.validateOptions!({ max: 3.5 });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-
-    it('reports negative max', () => {
-      const problems = bodyMaxLineLengthRule.validateOptions!({ max: -1 });
-      assert.equal(problems.length, 1);
-    });
-
-    it('reports zero max', () => {
-      const problems = bodyMaxLineLengthRule.validateOptions!({ max: 0 });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-
-    it('reports string max', () => {
-      const problems = bodyMaxLineLengthRule.validateOptions!({ max: 'big' as unknown as number });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-  });
+  describeLimitOption(bodyMaxLineLengthRule, 'max', { valid: [100], invalid: [3.5, -1, 0, 'big'] });
 });

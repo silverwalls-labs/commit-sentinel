@@ -1,13 +1,14 @@
 import { strict as assert } from 'node:assert';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { beforeEach, describe, it } from 'node:test';
 import { readCommitsInRange, readGitMetaOrNull } from '../../src/git.ts';
 import type { SignatureStatus } from '../../src/git.ts';
-import { gitEnv, hasSshKeygen } from '../helpers/git-env.ts';
+import { gitIn, commitIn, initRepo } from '../helpers/fixture-repo.ts';
+import { gitEnv, hasSshKeygen, useIsolatedGit } from '../helpers/git-env.ts';
+import { useTempDir } from '../helpers/temp-dir.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -16,17 +17,11 @@ const skip = (await hasSshKeygen()) ? false : 'ssh-keygen is not installed';
 describe('SSH signature detection (real git repo)', { skip }, () => {
   let dir: string;
   let key: string;
-  let previousCwd: string;
-  let previousNoSystem: string | undefined;
-  let previousGlobal: string | undefined;
 
-  const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
+  const git = (args: string[]) => gitIn(dir, args);
 
   const commitAll = (message: string, before: string[] = [], after: string[] = []) =>
-    git([
-      '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-      ...before, 'commit', '--allow-empty', ...after, '-m', message,
-    ]);
+    git([...before, 'commit', '--allow-empty', ...after, '-m', message]);
 
   // gitEnv forces commit.gpgsign=false, so signing needs explicit flags.
   const commitSigned = (message: string) =>
@@ -57,32 +52,20 @@ describe('SSH signature detection (real git repo)', { skip }, () => {
     assert.deepEqual(records[0]!.meta, meta);
   };
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    previousNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
-    previousGlobal = process.env.GIT_CONFIG_GLOBAL;
-    // The library is called in-process, so its git spawns inherit
-    // process.env: keep them away from the user's own git configuration.
-    process.env.GIT_CONFIG_NOSYSTEM = '1';
-    process.env.GIT_CONFIG_GLOBAL = '/dev/null';
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-sig-'));
+  // The library is called in-process, so its git spawns inherit
+  // process.env: keep them away from the user's own git configuration and
+  // repositories.
+  useIsolatedGit();
+  useTempDir('commit-sentinel-sig-', async (path) => {
+    dir = path;
     key = join(dir, 'key');
     await execFileAsync(
       'ssh-keygen',
       ['-q', '-t', 'ed25519', '-N', '', '-f', key, '-C', 'test@example.com'],
       { cwd: dir, env: gitEnv },
     );
-    await git(['init', '-q', '-b', 'main']);
+    await initRepo(dir);
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    if (previousNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
-    else process.env.GIT_CONFIG_NOSYSTEM = previousNoSystem;
-    if (previousGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL;
-    else process.env.GIT_CONFIG_GLOBAL = previousGlobal;
-    await rm(dir, { recursive: true, force: true });
   });
 
   describe('signed commit without a signers file', () => {
@@ -142,7 +125,6 @@ describe('SSH signature detection (real git repo)', { skip }, () => {
     it('stays good for a genuine signature on top of the tampered commit', async () => {
       const tree = (await git(['rev-parse', `${tampered}^{tree}`])).stdout.trim();
       const good = (await git([
-        '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
         '-c', 'gpg.format=ssh', '-c', `user.signingkey=${key}`,
         'commit-tree', tree, '-p', tampered, '-S', '-m', 'feat: good on top',
       ])).stdout.trim();
@@ -183,7 +165,6 @@ describe('SSH signature detection (real git repo)', { skip }, () => {
       await commitAll('chore: root');
       await commitAll('feat: unsigned');
       await git([
-        '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
         '-c', 'gpg.format=ssh', '-c', `user.signingkey=${key}`,
         'tag', '-s', '-m', 'release tag', 'v1',
       ]);
@@ -197,39 +178,16 @@ describe('SSH signature detection (real git repo)', { skip }, () => {
 
 describe('sha256 repository (64-character shas)', () => {
   let dir: string;
-  let previousCwd: string;
-  let previousNoSystem: string | undefined;
-  let previousGlobal: string | undefined;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    previousNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
-    previousGlobal = process.env.GIT_CONFIG_GLOBAL;
-    // Same isolation as the SSH tests: the library is called in-process, so
-    // its git spawns inherit process.env.
-    process.env.GIT_CONFIG_NOSYSTEM = '1';
-    process.env.GIT_CONFIG_GLOBAL = '/dev/null';
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-sha256-'));
-    const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
-    await git(['init', '-q', '-b', 'main', '--object-format=sha256']);
-    await git([
-      '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-      'commit', '--allow-empty', '-m', 'chore: root',
-    ]);
-    await git([
-      '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-      'commit', '--allow-empty', '-m', 'feat: unsigned',
-    ]);
+  // Same isolation as the SSH tests: the library is called in-process, so
+  // its git spawns inherit process.env.
+  useIsolatedGit();
+  useTempDir('commit-sentinel-sha256-', async (path) => {
+    dir = path;
+    await gitIn(dir, ['init', '-q', '-b', 'main', '--object-format=sha256']);
+    await commitIn(dir, 'chore: root');
+    await commitIn(dir, 'feat: unsigned');
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    if (previousNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
-    else process.env.GIT_CONFIG_NOSYSTEM = previousNoSystem;
-    if (previousGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL;
-    else process.env.GIT_CONFIG_GLOBAL = previousGlobal;
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('reads an unsigned commit through both readers', async () => {

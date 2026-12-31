@@ -1,15 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { referencesRequiredRule } from '../../../src/rules/references-required.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string, pattern?: string) {
-  return referencesRequiredRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: pattern === undefined ? {} : { pattern },
-  });
-}
+const run = (message: string, pattern?: string) =>
+  checkMessage(referencesRequiredRule, message, pattern === undefined ? {} : { pattern });
 
 describe('references-required rule', () => {
   it('accepts a reference in the header', () => {

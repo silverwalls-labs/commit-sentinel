@@ -1,24 +1,13 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { sarifFormatter } from '../../../src/formatters/sarif.ts';
-import { parseCommit } from '../../../src/parser.ts';
+import { makeReport, ruleResult } from '../../helpers/report.ts';
 
 describe('sarifFormatter', () => {
   it('produces valid SARIF 2.1.0', () => {
-    const output = sarifFormatter.format({
-      valid: false,
-      commit: parseCommit('bad'),
-      results: [
-        {
-          ruleName: 'format',
-          severity: 'error',
-          problems: [{ message: 'Bad format.' }],
-        },
-      ],
-      errorCount: 1,
-      warningCount: 0,
-      skippedGitRules: [],
-    });
+    const output = sarifFormatter.format(
+      makeReport('bad', [ruleResult('format', 'error', 'Bad format.')]),
+    );
     const sarif = JSON.parse(output);
     assert.equal(sarif.version, '2.1.0');
     assert.ok(sarif.$schema);
@@ -36,58 +25,27 @@ describe('sarifFormatter', () => {
   });
 
   it('maps warnings correctly', () => {
-    const output = sarifFormatter.format({
-      valid: true,
-      commit: parseCommit('feat: Add Login'),
-      results: [
-        {
-          ruleName: 'subject-case',
-          severity: 'warn',
-          problems: [{ message: 'Must start lowercase.' }],
-        },
-      ],
-      errorCount: 0,
-      warningCount: 1,
-      skippedGitRules: [],
-    });
+    const output = sarifFormatter.format(
+      makeReport('feat: Add Login', [ruleResult('subject-case', 'warn', 'Must start lowercase.')]),
+    );
     const sarif = JSON.parse(output);
     assert.equal(sarif.runs[0].results[0].level, 'warning');
     assert.equal(sarif.runs[0].results[0].locations[0].message.text, 'commit: feat: Add Login');
   });
 
   it('produces empty results for valid commit', () => {
-    const output = sarifFormatter.format({
-      valid: true,
-      commit: parseCommit('feat: add login'),
-      results: [],
-      errorCount: 0,
-      warningCount: 0,
-      skippedGitRules: [],
-    });
+    const output = sarifFormatter.format(makeReport('feat: add login'));
     const sarif = JSON.parse(output);
     assert.equal(sarif.runs[0].results.length, 0);
   });
 
   it('deduplicates rule descriptors across repeated rule names', () => {
-    const output = sarifFormatter.format({
-      valid: false,
-      commit: parseCommit('bad'),
-      results: [
-        {
-          ruleName: 'format',
-          severity: 'error',
-          problems: [{ message: 'Bad format.' }, { message: 'Still bad.' }],
-        },
-        {
-          ruleName: 'format',
-          severity: 'error',
-          problems: [{ message: 'Bad again.' }],
-        },
-      ],
-      errorCount: 3,
-      warningCount: 0,
-      skippedGitRules: [],
-    });
+    const output = sarifFormatter.format(
+      makeReport('bad', [
+        ruleResult('format', 'error', 'Bad format.', 'Still bad.'),
+        ruleResult('format', 'error', 'Bad again.'),
+      ]),
+    );
     const sarif = JSON.parse(output);
     assert.equal(sarif.runs[0].tool.driver.rules.length, 1);
     assert.equal(sarif.runs[0].tool.driver.rules[0].id, 'format');
@@ -100,21 +58,11 @@ describe('sarifFormatter', () => {
   });
 
   it('includes commit identity when the report carries a sha', () => {
-    const output = sarifFormatter.format({
-      valid: false,
-      commit: parseCommit('bad'),
-      sha: '0123456789abcdef0123456789abcdef01234567',
-      results: [
-        {
-          ruleName: 'format',
-          severity: 'error',
-          problems: [{ message: 'Bad format.' }],
-        },
-      ],
-      errorCount: 1,
-      warningCount: 0,
-      skippedGitRules: [],
-    });
+    const output = sarifFormatter.format(
+      makeReport('bad', [ruleResult('format', 'error', 'Bad format.')], {
+        sha: '0123456789abcdef0123456789abcdef01234567',
+      }),
+    );
     const sarif = JSON.parse(output);
     const result = sarif.runs[0].results[0];
     assert.equal(result.properties.commitSha, '0123456789abcdef0123456789abcdef01234567');
@@ -123,53 +71,31 @@ describe('sarifFormatter', () => {
   });
 
   it('falls back to the rule name when the rule is not a builtin', () => {
-    const output = sarifFormatter.format({
-      valid: false,
-      commit: parseCommit('bad'),
-      results: [
-        {
-          ruleName: 'no-wip',
-          severity: 'error',
-          problems: [{ message: 'WIP commits are not allowed.' }],
-        },
-      ],
-      errorCount: 1,
-      warningCount: 0,
-      skippedGitRules: [],
-    });
+    const output = sarifFormatter.format(
+      makeReport('bad', [ruleResult('no-wip', 'error', 'WIP commits are not allowed.')]),
+    );
     const sarif = JSON.parse(output);
     assert.equal(sarif.runs[0].tool.driver.rules[0].id, 'no-wip');
     assert.equal(sarif.runs[0].tool.driver.rules[0].shortDescription.text, 'no-wip');
   });
 
   it('marks an ignored commit via a run-level properties bag', () => {
-    const output = sarifFormatter.format({
-      valid: true,
-      commit: parseCommit('Revert "feat: add login"'),
-      results: [],
-      errorCount: 0,
-      warningCount: 0,
-      skippedGitRules: [],
-      ignored: true,
-      ignoredBy: 'revert',
-    });
+    const output = sarifFormatter.format(
+      makeReport('Revert "feat: add login"', [], { ignored: true, ignoredBy: 'revert' }),
+    );
     const sarif = JSON.parse(output);
     assert.equal(sarif.runs[0].results.length, 0);
     assert.deepEqual(sarif.runs[0].properties, { ignored: true, ignoredBy: 'revert' });
   });
 
   it('includes the commit sha in the ignored properties bag when set', () => {
-    const output = sarifFormatter.format({
-      valid: true,
-      commit: parseCommit('fixup! feat: add login'),
-      sha: '0123456789abcdef0123456789abcdef01234567',
-      results: [],
-      errorCount: 0,
-      warningCount: 0,
-      skippedGitRules: [],
-      ignored: true,
-      ignoredBy: 'fixup',
-    });
+    const output = sarifFormatter.format(
+      makeReport('fixup! feat: add login', [], {
+        sha: '0123456789abcdef0123456789abcdef01234567',
+        ignored: true,
+        ignoredBy: 'fixup',
+      }),
+    );
     const sarif = JSON.parse(output);
     assert.deepEqual(sarif.runs[0].properties, {
       ignored: true,
@@ -179,14 +105,7 @@ describe('sarifFormatter', () => {
   });
 
   it('attaches no run-level properties bag to non-ignored reports', () => {
-    const output = sarifFormatter.format({
-      valid: true,
-      commit: parseCommit('feat: add login'),
-      results: [],
-      errorCount: 0,
-      warningCount: 0,
-      skippedGitRules: [],
-    });
+    const output = sarifFormatter.format(makeReport('feat: add login'));
     const sarif = JSON.parse(output);
     assert.ok(!('properties' in sarif.runs[0]));
   });
@@ -194,21 +113,11 @@ describe('sarifFormatter', () => {
 
 describe('sarifFormatter pr-body reports', () => {
   it('labels the location as the pull request description', () => {
-    const output = sarifFormatter.format({
-      valid: false,
-      commit: parseCommit('# Add login'),
-      kind: 'pr-body',
-      results: [
-        {
-          ruleName: 'agent-attribution',
-          severity: 'error',
-          problems: [{ message: 'Found Claude Code attribution marker.' }],
-        },
-      ],
-      errorCount: 1,
-      warningCount: 0,
-      skippedGitRules: [],
-    });
+    const output = sarifFormatter.format(
+      makeReport('# Add login', [ruleResult('agent-attribution', 'error', 'Found Claude Code attribution marker.')], {
+        kind: 'pr-body',
+      }),
+    );
     const sarif = JSON.parse(output);
     const result = sarif.runs[0].results[0];
     assert.equal(result.ruleId, 'agent-attribution');
@@ -218,24 +127,19 @@ describe('sarifFormatter pr-body reports', () => {
 
 describe('sarifFormatter range reports', () => {
   it('includes the range in properties when the report carries one', () => {
-    const output = sarifFormatter.format({
-      valid: false,
-      commit: parseCommit(''),
-      kind: 'range',
-      range: 'main..HEAD',
-      results: [
-        {
-          ruleName: 'max-commits',
-          severity: 'error',
-          problems: [
-            { message: 'Range main..HEAD contains 12 commits, exceeds maximum of 10.' },
-          ],
-        },
-      ],
-      errorCount: 1,
-      warningCount: 0,
-      skippedGitRules: [],
-    });
+    const output = sarifFormatter.format(
+      makeReport(
+        '',
+        [
+          ruleResult(
+            'max-commits',
+            'error',
+            'Range main..HEAD contains 12 commits, exceeds maximum of 10.',
+          ),
+        ],
+        { kind: 'range', range: 'main..HEAD' },
+      ),
+    );
     const sarif = JSON.parse(output);
     const result = sarif.runs[0].results[0];
     assert.equal(result.properties.range, 'main..HEAD');
@@ -250,23 +154,13 @@ describe('sarifFormatter range reports', () => {
   });
 
   it('keeps commitSha alongside range when both are set', () => {
-    const output = sarifFormatter.format({
-      valid: false,
-      commit: parseCommit(''),
-      kind: 'range',
-      sha: '0123456789abcdef0123456789abcdef01234567',
-      range: 'main..HEAD',
-      results: [
-        {
-          ruleName: 'max-commits',
-          severity: 'error',
-          problems: [{ message: 'Too many commits.' }],
-        },
-      ],
-      errorCount: 1,
-      warningCount: 0,
-      skippedGitRules: [],
-    });
+    const output = sarifFormatter.format(
+      makeReport('', [ruleResult('max-commits', 'error', 'Too many commits.')], {
+        kind: 'range',
+        sha: '0123456789abcdef0123456789abcdef01234567',
+        range: 'main..HEAD',
+      }),
+    );
     const sarif = JSON.parse(output);
     const result = sarif.runs[0].results[0];
     assert.equal(result.properties.commitSha, '0123456789abcdef0123456789abcdef01234567');

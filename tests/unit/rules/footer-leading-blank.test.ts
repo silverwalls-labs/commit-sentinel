@@ -1,15 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { footerLeadingBlankRule } from '../../../src/rules/footer-leading-blank.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string, extraTokens?: string[]) {
-  return footerLeadingBlankRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: extraTokens === undefined ? {} : { extraTokens },
-  });
-}
+const run = (message: string, extraTokens?: string[]) =>
+  checkMessage(footerLeadingBlankRule, message, extraTokens === undefined ? {} : { extraTokens });
 
 describe('footer-leading-blank rule', () => {
   it('accepts footers separated from the body by a blank line', () => {
