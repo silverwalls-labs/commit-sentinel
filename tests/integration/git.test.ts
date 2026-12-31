@@ -13,9 +13,10 @@ import {
   readGitMeta,
   readGitMetaOrNull,
   listCommitsInRange,
+  inspectHistory,
 } from '../../src/git.ts';
 import { gitEnv } from '../helpers/git-env.ts';
-import { createFixtureRepo } from '../helpers/fixture-repo.ts';
+import { commitIn, createFixtureRepo } from '../helpers/fixture-repo.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -441,5 +442,170 @@ describe('merge commits in ranges', () => {
     const records = await readCommitsInRange('HEAD~2..HEAD');
     assert.deepEqual(records.map((r) => r.sha), await listCommitsInRange('HEAD~2..HEAD'));
     assert.ok(records.every((r) => !r.message.includes('Merge branch')));
+  });
+});
+
+describe('inspectHistory', () => {
+  describe('with a full clone', () => {
+    let dir: string;
+    let previousCwd: string;
+
+    beforeEach(async () => {
+      previousCwd = process.cwd();
+      dir = await createFixtureRepo('commit-sentinel-inspect-', [
+        'chore: bootstrap fixture',
+        'feat: second change',
+        'fix: third change',
+      ]);
+      process.chdir(dir);
+    });
+
+    afterEach(async () => {
+      process.chdir(previousCwd);
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    it('returns complete when the whole range is present', async () => {
+      assert.equal(await inspectHistory('HEAD~2'), 'complete');
+    });
+
+    it('returns complete when the range contains a real root commit', async () => {
+      const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
+      // An orphan branch carries a real root commit — parentless by nature,
+      // not because a shallow clone cut its history.
+      await git(['checkout', '-q', '--orphan', 'unrelated']);
+      await commitIn(dir, 'feat: unrelated history');
+      await git(['checkout', '-q', 'main']);
+      await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+        'merge', '--no-ff', '--no-edit', '--allow-unrelated-histories', 'unrelated']);
+      // The range holds the merge and the orphan root commit; only a shallow
+      // clone may read a parentless commit in the range as cut history.
+      assert.equal(await inspectHistory('HEAD^1'), 'complete');
+    });
+
+    it('returns empty when HEAD has no commit the base lacks', async () => {
+      assert.equal(await inspectHistory('HEAD'), 'empty');
+    });
+
+    it('returns incomplete for a base the clone does not have', async () => {
+      assert.equal(await inspectHistory('nonexistent-ref-abc123'), 'incomplete');
+    });
+
+    it('rejects an option-shaped base', async () => {
+      await assert.rejects(() => inspectHistory('--exec=evil'), /Refs must not start with "-"/);
+    });
+  });
+
+  describe('with a range of only a merge commit', () => {
+    let dir: string;
+    let previousCwd: string;
+
+    beforeEach(async () => {
+      previousCwd = process.cwd();
+      dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-inspect-merge-'));
+      const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
+      // main: A; side: A -- B; merged back while main is still at A, so the
+      // range side..HEAD contains the merge commit M and nothing else.
+      await git(['init', '-q', '-b', 'main']);
+      await commitIn(dir, 'chore: base');
+      await git(['checkout', '-q', '-b', 'side']);
+      await commitIn(dir, 'feat: side work');
+      await git(['checkout', '-q', 'main']);
+      await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+        'merge', '--no-ff', '--no-edit', 'side']);
+      process.chdir(dir);
+    });
+
+    afterEach(async () => {
+      process.chdir(previousCwd);
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    it('returns complete — merge commits count as commits of the range', async () => {
+      assert.equal(await inspectHistory('side'), 'complete');
+    });
+  });
+
+  describe('outside a repository', () => {
+    it('throws', async () => {
+      const previousCwd = process.cwd();
+      const dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-inspect-norepo-'));
+      try {
+        process.chdir(dir);
+        await assert.rejects(() => inspectHistory('HEAD'));
+      } finally {
+        process.chdir(previousCwd);
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe('with a shallow clone', () => {
+    let root: string;
+    let previousCwd: string;
+
+    const git = (args: string[], cwd: string) => execFileAsync('git', args, { cwd, env: gitEnv });
+
+    beforeEach(async () => {
+      previousCwd = process.cwd();
+      root = await mkdtemp(join(tmpdir(), 'commit-sentinel-inspect-shallow-'));
+    });
+
+    afterEach(async () => {
+      process.chdir(previousCwd);
+      await rm(root, { recursive: true, force: true });
+    });
+
+    /** Clone only `main` of `origin`, with the history cut to `depth` commits. */
+    async function shallowClone(origin: string, depth: number): Promise<string> {
+      const clone = join(root, `clone-${depth}`);
+      await git(
+        ['clone', '-q', '--depth', String(depth), '--single-branch', `file://${origin}`, clone],
+        root,
+      );
+      return clone;
+    }
+
+    async function linearOrigin(): Promise<string> {
+      const origin = join(root, 'origin');
+      await git(['init', '-q', '-b', 'main', origin], root);
+      for (const message of ['chore: one', 'feat: two', 'fix: three', 'chore: four', 'feat: five']) {
+        await commitIn(origin, message);
+      }
+      return origin;
+    }
+
+    it('returns incomplete when the base is missing from the clone', async () => {
+      const clone = await shallowClone(await linearOrigin(), 3);
+      process.chdir(clone);
+      // HEAD~4 is older than the depth-3 history the clone kept.
+      assert.equal(await inspectHistory('HEAD~4'), 'incomplete');
+    });
+
+    it('returns complete when the shallow clone still covers the whole range', async () => {
+      const clone = await shallowClone(await linearOrigin(), 3);
+      process.chdir(clone);
+      // HEAD~2 is the oldest commit kept, and the range up to HEAD is fully present.
+      assert.equal(await inspectHistory('HEAD~2'), 'complete');
+    });
+
+    it('returns incomplete when the history is cut inside the range', async () => {
+      const origin = join(root, 'origin');
+      await git(['init', '-q', '-b', 'main', origin], root);
+      await commitIn(origin, 'chore: base');
+      await git(['checkout', '-q', '-b', 'side'], origin);
+      for (const message of ['feat: p1', 'feat: p2', 'feat: p3', 'feat: p4']) {
+        await commitIn(origin, message);
+      }
+      await git(['checkout', '-q', 'main'], origin);
+      await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+        'merge', '--no-ff', '--no-edit', 'side'], origin);
+      // Depth 3 from the merge keeps the merge, its two parents and one more
+      // generation: the base (the first parent) is present, but the side
+      // branch is cut inside the range — git lists only part of it silently.
+      const clone = await shallowClone(origin, 3);
+      process.chdir(clone);
+      assert.equal(await inspectHistory('HEAD^1'), 'incomplete');
+    });
   });
 });

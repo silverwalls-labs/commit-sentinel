@@ -1,13 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { cleanCommitMessage } from './cleanup.ts';
-import { readCommitMessage, readGitMetaOrNull, readCommitsInRange } from './git.ts';
+import { detectCi } from './ci.ts';
+import { readCommitMessage, readGitMetaOrNull, readCommitsInRange, inspectHistory } from './git.ts';
 import { loadConfig } from './config/loader.ts';
 import type { ResolvedConfig } from './config/resolve.ts';
 import { validate, validateRangeRules, validatePrBody } from './runner.ts';
 import type { ValidationReport } from './runner.ts';
 import type { RangeCommit } from './rules/types.ts';
 import { detectColor, formatTooManyWarnings, humanFormatter } from './formatters/human.ts';
+import { formatGitHubAnnotations } from './formatters/github.ts';
 import { jsonFormatter } from './formatters/json.ts';
 import { sarifFormatter } from './formatters/sarif.ts';
 import type { Formatter, FormatOptions } from './formatters/types.ts';
@@ -29,7 +31,7 @@ Commands:
 Options:
   -m, --message <message>    Validate a commit message string
   -F, --file <path>          Validate a commit message from a file
-  -c, --commit <ref>         Validate a git commit message (default: HEAD)
+  -c, --commit <ref>         Validate a git commit message (default: HEAD, or the pull request in CI)
       --stdin                Read the commit message from stdin
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
@@ -182,6 +184,10 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
     maxWarnings = Number(raw);
   }
 
+  // No source given + a CI job that runs for a pull request → the pull
+  // request's commits are checked.
+  const ci = detectCi(process.env);
+
   try {
     const config = await loadConfig(undefined, values.config, values.preset);
     const notice = values.preset !== undefined && config.configPath !== undefined && !values.quiet
@@ -192,12 +198,44 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
       : values.json
         ? jsonFormatter
         : humanFormatter;
+    const annotations = ci?.annotations ?? false;
 
-    // Range-based validation (--range or --base)
+    // Range-based validation (--range or --base), or the pull request a CI job
+    // runs for when no source option is given.
+    let range: string | undefined;
+    let ciLine = '';
     if (values.range !== undefined || values.base !== undefined) {
-      const range = values.range ?? `${values.base}..HEAD`;
-      const result = await validateRange(range, config, formatter, { maxWarnings, quiet: values.quiet });
-      return { ...result, stderr: notice + result.stderr };
+      range = values.range ?? `${values.base}..HEAD`;
+    } else if (sourceCount === 0 && ci !== null && ci.pullRequest !== undefined) {
+      const pr = ci.pullRequest;
+      // An incomplete check is an error, never a pass — before reading the range.
+      const history = await inspectHistory(pr.base);
+      if (history === 'incomplete') {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: `Cannot check the ${pr.noun}: the history between ${pr.base} and HEAD is not complete in this clone. Set ${pr.historyHint}, or choose what to check with --base, --range or --commit.\n`,
+        };
+      }
+      if (history === 'empty') {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: `Cannot check the ${pr.noun}: HEAD has no commit that is not already in ${pr.base}. Check out the code of the ${pr.noun}, or choose what to check with --base, --range or --commit.\n`,
+        };
+      }
+      range = `${pr.base}..HEAD`;
+      if (!values.quiet) {
+        ciLine = `ℹ ${ci.name}: checking the commits of the ${pr.noun} (${range}).\n`;
+      }
+    }
+    if (range !== undefined) {
+      const result = await validateRange(range, config, formatter, {
+        maxWarnings,
+        quiet: values.quiet,
+        annotations,
+      });
+      return { ...result, stderr: notice + ciLine + result.stderr };
     }
 
     let report: ValidationReport;
@@ -224,7 +262,7 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
       [report],
       formatter,
       (options) => formatter.format(report, options),
-      { maxWarnings, quiet: values.quiet },
+      { maxWarnings, quiet: values.quiet, annotations },
     );
     return { ...result, stderr: notice + result.stderr };
   } catch (err) {
@@ -355,7 +393,7 @@ async function validateRange(
   range: string,
   config: ResolvedConfig,
   formatter: Formatter,
-  opts: { maxWarnings: number; quiet: boolean },
+  opts: { maxWarnings: number; quiet: boolean; annotations: boolean },
 ): Promise<RunResult> {
   // `readCommitsInRange` yields sha, message, and metadata for every commit.
   const commits = await readCommitsInRange(range);
@@ -430,7 +468,7 @@ function finishRun(
   reports: ValidationReport[],
   formatter: Formatter,
   composeOutput: (options?: FormatOptions) => string,
-  opts: { maxWarnings: number; quiet: boolean },
+  opts: { maxWarnings: number; quiet: boolean; annotations: boolean },
 ): RunResult {
   // The warning budget applies to the whole run: every per-commit report plus
   // any synthetic range-level report.
@@ -451,11 +489,16 @@ function finishRun(
   if (warningsExceeded) {
     output += formatTooManyWarnings(totalWarnings, opts.maxWarnings, color);
   }
+  // Annotations lead stderr so that a commit message cannot switch them off,
+  // and never touch stdout.
+  const annotationLines = opts.annotations
+    ? formatGitHubAnnotations(reports, { quiet: opts.quiet })
+    : '';
 
   if (failed) {
-    return { exitCode: 2, stdout: '', stderr: output };
+    return { exitCode: 2, stdout: '', stderr: annotationLines + output };
   }
-  return { exitCode: 0, stdout: output, stderr: '' };
+  return { exitCode: 0, stdout: output, stderr: annotationLines };
 }
 
 /**

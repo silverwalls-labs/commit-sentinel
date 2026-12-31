@@ -54,7 +54,7 @@ function style(text: string, format: string, color: boolean): string {
  * (`\r`) so that commit-controlled escape sequences cannot manipulate the
  * terminal display (F15).
  */
-function sanitize(text: string): string {
+export function sanitize(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '');
 }
