@@ -95,6 +95,21 @@ describe('CLI run()', () => {
     assert.equal(result.exitCode, 0);
   });
 
+  it('hardened preset accepts the GitHub squash message of compliant commits', async () => {
+    const configPath = join(dir, 'hardened.config.ts');
+    await writeFile(configPath, `export default { extends: 'hardened' };`);
+
+    const signOff = 'Signed-off-by: Ada Lovelace <ada@example.com>';
+    const message =
+      'feat(api): add login (#42)\n\n' +
+      `* feat(api): add login\n\nAdd the login flow with session handling.\n\nRefs: #42\n${signOff}\n\n` +
+      `* test(api): cover login\n\nTest the login flow with a session.\n\nRefs: #42\n${signOff}\n\n` +
+      `---------\n\n${signOff}`;
+    const result = await run(['--message', message, '--config', configPath]);
+    assert.equal(result.stderr, '');
+    assert.equal(result.exitCode, 0);
+  });
+
   it('accepts revert type in the strict preset', async () => {
     const configPath = join(dir, 'strict.config.ts');
     await writeFile(configPath, `export default { extends: 'strict' };`);

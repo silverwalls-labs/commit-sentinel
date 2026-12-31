@@ -57,6 +57,32 @@ describe('signed-off-by rule', () => {
     assert.equal(run('feat: x\n\nSigned-off-by: Ada\nLovelace <ada@example.com>').length, 1);
   });
 
+  describe('sign-offs followed by more text', () => {
+    const squash = (first: string) =>
+      'feat: x (#7)\n\n' +
+      `* feat: x\n\nBody one.\n\nRefs: #7\nSigned-off-by: ${first}\n\n` +
+      '* fix: y\n\nBody two.\n\nRefs: #7\nSigned-off-by: Bob <bob@example.com>\n\n' +
+      '---------\n\nSigned-off-by: Ada <ada@example.com>\nSigned-off-by: Bob <bob@example.com>';
+
+    it('accepts a GitHub squash message', () => {
+      assert.deepEqual(run(squash('Ada <ada@example.com>')), []);
+    });
+
+    it('accepts the message of a git rebase squash', () => {
+      const commit = (subject: string) =>
+        `${subject}\n\nBody text.\n\nRefs: #7\nSigned-off-by: Ada <ada@example.com>\n`;
+      assert.deepEqual(run(`${commit('feat: x')}\n${commit('fix: y')}`), []);
+    });
+
+    it('still rejects a malformed sign-off in the middle', () => {
+      assert.equal(run(squash('Ada')).length, 1);
+    });
+
+    it('does not take an address in a later paragraph for the value', () => {
+      assert.equal(run('feat: x\n\nSigned-off-by: \n\nAda <ada@example.com>').length, 1);
+    });
+  });
+
   it('reports one problem per malformed sign-off', () => {
     const message = 'feat: x\n\nSigned-off-by: Ada Lovelace <ada@example.com>\nSigned-off-by: Bob';
     const problems = run(message);
