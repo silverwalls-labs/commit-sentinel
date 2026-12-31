@@ -12,6 +12,7 @@ export {
   readCommitsInRange,
   validate,
   validateRangeRules,
+  validatePrBody,
   builtinRules,
   getRule,
   humanFormatter,

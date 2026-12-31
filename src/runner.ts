@@ -2,7 +2,7 @@ import type { ParsedCommit } from './parser.ts';
 import { parseCommit } from './parser.ts';
 import type { GitMeta } from './git.ts';
 import type { ActiveSeverity, RangeCommit, RuleProblem } from './rules/types.ts';
-import type { ResolvedConfig } from './config/loader.ts';
+import type { ResolvedConfig, ResolvedRuleEntry } from './config/loader.ts';
 import { builtinRules } from './rules/registry.ts';
 import { defaultIgnores, findIgnoreMatch } from './ignores.ts';
 
@@ -40,11 +40,12 @@ export interface ValidationReport {
   range?: string;
   /**
    * Report discriminator: `'range'` on synthetic range-level reports built by
-   * {@link validateRangeRules}; per-commit reports omit it. Lets JSON/SARIF
-   * consumers tell range findings apart from per-commit ones without relying
-   * on an empty `commit.header`.
+   * {@link validateRangeRules}, `'pr-body'` on pull request description
+   * reports built by {@link validatePrBody}; per-commit reports omit it. Lets
+   * JSON/SARIF consumers tell range and description findings apart from
+   * per-commit ones without relying on an empty `commit.header`.
    */
-  kind?: 'range';
+  kind?: 'range' | 'pr-body';
   /**
    * `true` when the message matched an ignore pattern and every rule was
    * skipped. Absent on reports that went through the rules.
@@ -199,4 +200,31 @@ export function validateRangeRules(
     range,
     kind: 'range',
   };
+}
+
+/**
+ * Validate a pull request description against a resolved configuration.
+ *
+ * Only the `agent-attribution` rule runs, with the severity and options of
+ * the resolved config — no other rule, no ignore patterns (a description
+ * starting with `Revert "…"` is still checked), no `#` comment stripping,
+ * no git access. The text is used as is; `commit` in the report is the
+ * parsed text (`commit.header` is its first line) and the rule reads
+ * `commit.raw`.
+ *
+ * When `agent-attribution` is not enabled in the config, no rule runs and
+ * the report is valid with no results — the CLI rejects `--pr-body` in that
+ * case rather than silently checking nothing.
+ *
+ * @param text - The raw pull request description.
+ * @param config - A resolved config (from `loadConfig()`); not mutated.
+ * @returns A {@link ValidationReport} with {@link ValidationReport.kind} set
+ * to `'pr-body'`.
+ */
+export function validatePrBody(text: string, config: ResolvedConfig): ValidationReport {
+  const entry = config.rules['agent-attribution'];
+  const rules: Record<string, ResolvedRuleEntry> =
+    entry === undefined ? {} : { 'agent-attribution': entry };
+  const report = validate(text, { ...config, rules, ignores: [] });
+  return { ...report, kind: 'pr-body' };
 }

@@ -92,7 +92,9 @@ export const sarifFormatter: Formatter = {
         const locationMessage =
           report.kind === 'range'
             ? `range: ${report.range}`
-            : `commit: ${report.commit.header || '<empty>'}`;
+            : report.kind === 'pr-body'
+              ? 'pull request description'
+              : `commit: ${report.commit.header || '<empty>'}`;
 
         const sarifResult: SarifResult = {
           ruleId: result.ruleName,

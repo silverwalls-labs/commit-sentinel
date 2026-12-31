@@ -19,6 +19,7 @@ Options:
       --stdin                Read the commit message from stdin
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
+      --pr-body <text>       Check a pull request description for AI credits (agent-attribution only)
       --config <path>        Path to config file (default: nearest commit-sentinel.config.ts, searching upward)
       --preset <name>        Preset for init, or when no config file is found: strict (default), conventional, angular, hardened
       --json                 Output results as JSON
@@ -34,6 +35,7 @@ Examples:
   commit-sentinel --commit HEAD
   commit-sentinel --range main..HEAD
   commit-sentinel --base main
+  commit-sentinel --pr-body="$PR_BODY"
   commit-sentinel --preset hardened --base main
   commit-sentinel init --preset conventional
   commit-sentinel hooks install
@@ -115,6 +117,14 @@ Using `--preset` with `--config` is a usage error (exit `1`), reported before th
 
 > **Note:** the stripping matches the *editor* flow, not `git commit -F`/`-m`. With `-F`/`-m`, git's default cleanup is `whitespace`, which keeps `#` lines — so a message file you intend to pass to `git commit -F` is stripped here but stored by git with its `#` lines intact. The same difference applies to `--cleanup=whitespace` and `--cleanup=verbatim` with `-v`: git keeps the lines starting with `#`, its own help text included if you leave it in the message, while commit-sentinel removes them. Validate the resulting commit with `--commit`/`--range` when that difference matters. A custom `core.commentChar` is not supported; only `#` is recognized.
 
+## Pull request descriptions (`--pr-body <text>`)
+
+`--pr-body <text>` checks a pull request description for AI credit lines. It is a seventh message source, exclusive with the other six, and runs **only** the `agent-attribution` rule with the severity and options of the resolved config — no other rule, no git access, no network. Ignore patterns do not apply (a description starting with `Revert "…"` is still checked), and the text is used as is, without `#` comment stripping (`#` is a Markdown heading).
+
+When `agent-attribution` is not enabled in the resolved config — only the `hardened` preset enables it — `--pr-body` fails with exit `1`: a check that silently checks nothing is worse. An empty description is valid (exit `0`), and the human output reads `✔ Valid pull request description (empty)` so a wrong CI variable name is visible. `--json`, `--sarif`, `--quiet`, `--max-warnings`, `--config` and `--preset` work as for one commit; the JSON report carries `kind: "pr-body"`. Exit codes are the same: `0` valid, `2` invalid, `1` usage or config error.
+
+Pass the value with `=`, as `--pr-body="$PR_BODY"`: Node rejects a separate value that starts with `-` (a Markdown list) as ambiguous. See [integrations.md](./integrations.md#pull-request-descriptions) for a complete workflow.
+
 ## Ignored commits
 
 Git-generated messages (merge, revert/reapply, `fixup!`/`squash!`/`amend!`) are ignored by default — validation short-circuits to valid without running any rule. See [configuration.md](./configuration.md#ignoring-auto-generated-commits) for the pattern list and the `defaultIgnores`/`ignores` config fields. Ignored commits exit `0` and are visible in the output — except under [`--quiet`](#quiet-mode---quiet), which suppresses the human notice:
@@ -147,9 +157,9 @@ Git-generated messages (merge, revert/reapply, `fixup!`/`squash!`/`amend!`) are 
 
 | Code | Meaning |
 |------|---------|
-| `0` | Commit message is valid (warnings may be present, within any `--max-warnings` limit) |
+| `0` | Commit message or pull request description is valid (warnings may be present, within any `--max-warnings` limit) |
 | `1` | CLI usage error or runtime error (including an invalid `--max-warnings` value) |
-| `2` | Validation failed — rule errors, or total warnings exceed `--max-warnings` |
+| `2` | Validation failed — rule errors in the message or description, or total warnings exceed `--max-warnings` |
 
 ## Output formats
 

@@ -4,7 +4,7 @@ import { cleanCommitMessage } from './cleanup.ts';
 import { readCommitMessage, readGitMetaOrNull, readCommitsInRange } from './git.ts';
 import { loadConfig } from './config/loader.ts';
 import type { ResolvedConfig } from './config/loader.ts';
-import { validate, validateRangeRules } from './runner.ts';
+import { validate, validateRangeRules, validatePrBody } from './runner.ts';
 import type { ValidationReport } from './runner.ts';
 import type { RangeCommit } from './rules/types.ts';
 import { detectColor, formatTooManyWarnings, humanFormatter } from './formatters/human.ts';
@@ -33,6 +33,7 @@ Options:
       --stdin                Read the commit message from stdin
       --range <range>        Validate all commits in a git range (e.g., main..HEAD)
       --base <ref>           Validate all commits from <ref>..HEAD (PR shorthand)
+      --pr-body <text>       Check a pull request description for AI credits (agent-attribution only)
       --config <path>        Path to config file (default: nearest commit-sentinel.config.ts, searching upward)
       --preset <name>        Preset for init, or when no config file is found: strict (default), conventional, angular, hardened
       --json                 Output results as JSON
@@ -48,6 +49,7 @@ Examples:
   commit-sentinel --commit HEAD
   commit-sentinel --range main..HEAD
   commit-sentinel --base main
+  commit-sentinel --pr-body="$PR_BODY"
   commit-sentinel --preset hardened --base main
   commit-sentinel init --preset conventional
   commit-sentinel hooks install
@@ -74,6 +76,7 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
         stdin: { type: 'boolean', default: false },
         range: { type: 'string' },
         base: { type: 'string' },
+        'pr-body': { type: 'string' },
         config: { type: 'string' },
         preset: { type: 'string' },
         json: { type: 'boolean', default: false },
@@ -101,6 +104,7 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
     stdin: boolean;
     range?: string;
     base?: string;
+    'pr-body'?: string;
     config?: string;
     preset?: string;
     json: boolean;
@@ -129,13 +133,14 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
     values.stdin ? 'stdin' : undefined,
     values.range,
     values.base,
+    values['pr-body'],
   ].filter((value) => value !== undefined).length;
 
   if (sourceCount > 1) {
     return {
       exitCode: 1,
       stdout: '',
-      stderr: 'Choose only one commit message source: --message, --file, --commit, --stdin, --range, or --base.\n',
+      stderr: 'Choose only one commit message source: --message, --file, --commit, --stdin, --range, --base, or --pr-body.\n',
     };
   }
 
@@ -195,13 +200,26 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
       return { ...result, stderr: notice + result.stderr };
     }
 
-    // Single commit validation
-    const message = await resolveMessage(values);
-    const hasGitSource = values.commit !== undefined || sourceCount === 0;
-    const ref = values.commit ?? 'HEAD';
-    const git = hasGitSource ? await readGitMetaOrNull(ref) : null;
+    let report: ValidationReport;
+    if (values['pr-body'] !== undefined) {
+      // A check that silently checks nothing is worse than an error.
+      if (!Object.hasOwn(config.rules, 'agent-attribution')) {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: 'Option --pr-body needs the agent-attribution rule, which is off. Enable it in your config, or use --preset hardened when there is no config file.\n',
+        };
+      }
+      report = validatePrBody(values['pr-body'], config);
+    } else {
+      // Single commit validation
+      const message = await resolveMessage(values);
+      const hasGitSource = values.commit !== undefined || sourceCount === 0;
+      const ref = values.commit ?? 'HEAD';
+      const git = hasGitSource ? await readGitMetaOrNull(ref) : null;
 
-    const report = validate(message, config, git);
+      report = validate(message, config, git);
+    }
     const result = finishRun(
       [report],
       formatter,

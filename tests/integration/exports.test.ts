@@ -30,6 +30,7 @@ describe('package entry surface', () => {
       'readCommitsInRange',
       'validate',
       'validateRangeRules',
+      'validatePrBody',
       'getRule',
     ];
     for (const name of functions) {
