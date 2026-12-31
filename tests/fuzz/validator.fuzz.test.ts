@@ -11,6 +11,7 @@ import { jsonFormatter } from '../../src/formatters/json.ts';
 import { sarifFormatter } from '../../src/formatters/sarif.ts';
 import { builtinRules } from '../../src/rules/registry.ts';
 import { messagePatternRule } from '../../src/rules/message-pattern.ts';
+import { gitVerbose } from '../fixtures/messages.ts';
 
 // ── shared configs ──
 
@@ -375,7 +376,8 @@ describe('formatter fuzz', () => {
 });
 
 describe('cleanCommitMessage fuzz', () => {
-  // Scissors mode keeps # lines above the cut verbatim, so the comment and
+  // Above a scissors line, # lines are kept or removed depending on whether
+  // git's own comment block stands directly above it, so the comment and
   // idempotence properties only hold for messages without a scissors line.
   const SCISSORS_RE = /^# -{24} >8 -{24}$/;
   const noScissorsArb = fc
@@ -408,6 +410,33 @@ describe('cleanCommitMessage fuzz', () => {
       fc.property(noScissorsArb, (message: string) => {
         const once = cleanCommitMessage(message);
         assert.equal(cleanCommitMessage(once), once);
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  it('ignores what git commit -v appends below the message', async () => {
+    // Appending git's own comment block (with its empty # lines and no blank
+    // line in front), the scissors line, the two comment lines and the diff
+    // must not change the cleaned message: the block is recognized by its
+    // empty # lines, not by its text. fc.string() never contains a line
+    // break, so the message is joined from an array of lines.
+    const messageArb = fc
+      .array(fc.string(), { maxLength: 5 })
+      .map((lines) => lines.join('\n'))
+      .filter((m: string) => !m.split(/\r?\n/).some((line) => SCISSORS_RE.test(line)));
+    const verboseTail = [
+      gitVerbose.comments,
+      gitVerbose.scissors,
+      gitVerbose.belowScissors,
+      gitVerbose.diff,
+    ].join('\n');
+    await fc.assert(
+      fc.property(messageArb, (message: string) => {
+        assert.equal(
+          cleanCommitMessage(`${message}\n${verboseTail}`),
+          cleanCommitMessage(message),
+        );
       }),
       { numRuns: 1000 },
     );

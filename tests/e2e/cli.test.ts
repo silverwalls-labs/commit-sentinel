@@ -1096,6 +1096,34 @@ describe('CLI e2e commit-msg hook', () => {
     throw new Error(`${name} not found on PATH`);
   };
 
+  /**
+   * An executable `sh` script that writes `message` in front of what git put
+   * in the commit message file, plus the environment to pass to the commit
+   * only — so the commit goes through the editor flow and the hook sees git's
+   * own template below the message.
+   */
+  const prependEditor = async (message: string): Promise<Record<string, string>> => {
+    const text = join(dir, 'editor-message.txt');
+    const script = join(dir, 'editor.sh');
+    await writeFile(text, message);
+    await writeFile(
+      script,
+      '#!/bin/sh\ncat "$COMMIT_MSG_TEXT" "$1" > "${1}.tmp"\nmv "${1}.tmp" "$1"\n',
+    );
+    await chmod(script, 0o755);
+    return { GIT_EDITOR: script, COMMIT_MSG_TEXT: text };
+  };
+
+  /** Commit through the editor (no `-m`), with a staged change for the diff. */
+  const commitViaEditor = async (args: string[], editorEnv: Record<string, string>) => {
+    await writeFile(join(dir, 'a.txt'), `change ${args.join(' ')}\n`);
+    await git(['add', 'a.txt']);
+    return git(
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', ...args],
+      { env: { ...hookEnv, ...editorEnv } },
+    );
+  };
+
   beforeEach(async () => {
     previousCwd = process.cwd();
     // The CLI is spawned as a child and inherits process.env: isolate it
@@ -1189,5 +1217,46 @@ describe('CLI e2e commit-msg hook', () => {
     const before = await head();
     await commit('bad message');
     assert.notEqual(await head(), before);
+  });
+
+  it('validates the message without git\'s own comments when committing with -v', async () => {
+    // No `extends`: the strict preset applies, plus the rule under test.
+    await writeFile(
+      join(dir, 'commit-sentinel.config.ts'),
+      `export default { rules: { 'signed-off-by': 'error' } };`,
+    );
+    const editorEnv = await prependEditor(
+      'feat: add x\n\n# Why?\nbecause\n\nSigned-off-by: Test <test@example.com>\n',
+    );
+    for (const args of [[], ['-v'], ['-vv'], ['--cleanup=scissors', '-v']]) {
+      await commitViaEditor(args, editorEnv);
+      const stored = (await git(['log', '-1', '--format=%B'])).stdout;
+      // git keeps the user's own # lines only in cleanup=scissors mode.
+      assert.equal(
+        stored.includes('# Why?'),
+        args[0] === '--cleanup=scissors',
+        `stored message for arguments [${args.join(' ')}]:\n${stored}`,
+      );
+    }
+  });
+
+  it('blocks a body-less message committed with -v', async () => {
+    // Before the config is written, so the root commit passes the strict
+    // fallback that applies when no config exists.
+    await commit('chore: root');
+    await writeFile(
+      join(dir, 'commit-sentinel.config.ts'),
+      `export default { rules: { 'body-required': 'error' } };`,
+    );
+    const before = await head();
+    const editorEnv = await prependEditor('feat: add x\n');
+    await assert.rejects(
+      () => commitViaEditor(['-v'], editorEnv),
+      (err: Error & { stderr?: string }) => {
+        assert.match(err.stderr ?? '', /\[body-required\]/);
+        return true;
+      },
+    );
+    assert.equal(await head(), before);
   });
 });

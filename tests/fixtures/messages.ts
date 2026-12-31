@@ -79,3 +79,38 @@ export const edge = {
   footerContinuation: 'fix: bug\n\nBREAKING CHANGE: first line\ncontinuation line',
   nonAlphaSubjectStart: 'feat: 123 numbers first',
 } as const;
+
+/**
+ * What git 2.47.3 writes around the message in the editor with `commit -v`,
+ * measured on a real repository: git's own comment block above the scissors
+ * line (help text, empty `#` lines, the status), the scissors line itself,
+ * the two comment lines below it, and the diff. The block always contains a
+ * line that is exactly `#` — in every language, since it has no text to
+ * translate. The blank line in front of the block belongs to the message,
+ * not to the block.
+ */
+export const gitVerbose = {
+  comments: [
+    '# Please enter the commit message for your changes. Lines starting',
+    "# with '#' will be ignored, and an empty message aborts the commit.",
+    '#',
+    '# On branch main',
+    '# Changes to be committed:',
+    '#\tmodified:   a.txt',
+    '#',
+  ].join('\n'),
+  scissors: '# ------------------------ >8 ------------------------',
+  belowScissors: [
+    '# Do not modify or remove the line above.',
+    '# Everything below it will be ignored.',
+  ].join('\n'),
+  diff: [
+    'diff --git a/a.txt b/a.txt',
+    'index 3b18e51..0d4b3d1 100644',
+    '--- a/a.txt',
+    '+++ b/a.txt',
+    '@@ -1 +1 @@',
+    '-one',
+    '+two',
+  ].join('\n'),
+} as const;
