@@ -58,6 +58,8 @@ export default defineConfig({
 });
 ```
 
+The config can also live in the `commit-sentinel` field of `package.json`, or in a `commit-sentinel.config.js` or `.json` file — see [Where the config can live](./docs/configuration.md#where-the-config-can-live).
+
 See [docs/configuration.md](./docs/configuration.md) for config resolution, severity levels, and custom rules.
 
 ## Presets

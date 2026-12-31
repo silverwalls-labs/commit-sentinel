@@ -1,10 +1,23 @@
 import { execFile } from 'node:child_process';
-import { chmod, lstat, mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { isFile } from './config/loader.ts';
 
 const execFileAsync = promisify(execFile);
+
+/**
+ * Whether `path` exists as a regular file. Deliberately private to this
+ * module: the hook code must not depend on the internals of a folder that
+ * will leave the repository.
+ */
+async function isFile(path: string): Promise<boolean> {
+  try {
+    const entry = await stat(path);
+    return entry.isFile();
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The exact content `hooks install` writes to the `commit-msg` hook.

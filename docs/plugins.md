@@ -337,7 +337,7 @@ For `requiresGit` rules, pass a `GitMeta` object literal instead of `null`: `{ a
 
 ## Sharing & distribution
 
-The config file is loaded with native ESM `import()`, so rules can live anywhere you can import from:
+The config file is loaded with native ESM `import()`, so plugins need a `.ts` or `.js` config — a JSON config cannot hold functions. Rules can live anywhere you can import from:
 
 **A local folder:**
 

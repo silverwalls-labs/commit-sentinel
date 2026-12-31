@@ -22,6 +22,43 @@ export default defineConfig({
 });
 ```
 
+## Where the config can live
+
+In one directory, commit-sentinel looks for a config in this order and uses the first one found:
+
+1. The `commit-sentinel` field of `package.json`
+2. `commit-sentinel.config.ts`
+3. `commit-sentinel.config.js`
+4. `commit-sentinel.config.json`
+
+Only the first one in a directory is used — the others are ignored. The nearest directory wins, whatever the format.
+
+In `package.json`:
+
+```json
+{
+  "commit-sentinel": {
+    "extends": "conventional",
+    "rules": {
+      "subject-max-length": ["warn", { "max": 72 }]
+    }
+  }
+}
+```
+
+In `commit-sentinel.config.json`:
+
+```json
+{
+  "extends": "conventional",
+  "rules": {
+    "subject-max-length": ["warn", { "max": 72 }]
+  }
+}
+```
+
+JSON configs are strict JSON: no comments, one leading byte order mark accepted. They cannot hold `plugins` or `ignores` functions (`defaultIgnores` works), regular expressions are strings with doubled backslashes (`"^.+@company\\.com$"`), and the editor does not type-check them.
+
 ## Which form to use
 
 Node loads the config with its native TypeScript support, so the file's module form must match the project. Three forms work:
@@ -50,24 +87,24 @@ import type { UserConfig } from '@silverwalls-labs/commit-sentinel';
 module.exports = { extends: 'conventional' } satisfies UserConfig;
 ```
 
-`commit-sentinel init` picks between the last two by walking up to the nearest `package.json`. Both work without the package installed — type stripping erases `import type` and `satisfies`, so the package is never imported at run time, while editors still type-check the file when the package is installed. In the third form, editors need `@types/node` to know the `module` global.
+`commit-sentinel init` picks between the last two by walking up to the nearest `package.json`. Both work without the package installed — type stripping erases `import type` and `satisfies`, so the package is never imported at run time, while editors still type-check the file when the package is installed. In the third form, editors need `@types/node` to know the `module` global. A `commit-sentinel.config.js` follows the same rules without the TypeScript parts — no `import type`, no `satisfies`.
 
 ## How config resolution works
 
-1. With `--config <path>`, uses that file directly (resolved against the current working directory) — no searching
-2. Otherwise, walks from the current working directory upward looking for `commit-sentinel.config.ts` — the nearest config wins; the walk stops after checking the first directory that contains a `.git` entry (the repo root — a directory, or a file for worktrees/submodules). A config in the current working directory always applies; configs in parent directories apply only inside a git repository
-3. If found, loads it via native `import()` and reads the default export
+1. With `--config <path>`, uses that file directly (resolved against the current working directory) — no searching. `package.json` means its `commit-sentinel` field, any other `.json` file is parsed as JSON, everything else is imported
+2. Otherwise, walks from the current working directory upward looking for a config — in each directory the `commit-sentinel` field of `package.json` first, then `commit-sentinel.config.ts`, `.js`, `.json`; the first one found in a directory wins, and the nearest directory wins. The walk stops after checking the first directory that contains a `.git` entry (the repo root — a directory, or a file for worktrees/submodules). A config in the current working directory always applies; configs in parent directories apply only inside a git repository. A `package.json` in a searched directory that cannot be read or parsed is an error, even when a valid config file sits next to it
+3. If found, loads it by file name: `package.json` contributes its `commit-sentinel` field, another `.json` file is parsed as JSON, anything else is loaded via native `import()` and its default export read
 4. Merges custom `plugins` rules into the rule registry
 5. Resolves the `extends` preset, then applies user `rules` on top
-6. If no config applies (including a config file with no default export), falls back to the `--preset` value, or `strict` by default
+6. If no config applies (including a module with no default export), falls back to the `--preset` value, or `strict` by default. A config that is present but is not an object is an error
 
-In a monorepo, this means you can keep a single `commit-sentinel.config.ts` at the repo root and run commit-sentinel from any package directory (e.g. `packages/app`) — the root config is found automatically. Configs **above** the repo root are never picked up, and outside a git repository parent directories are not searched either.
+In a monorepo, this means you can keep a single config at the repo root — a `commit-sentinel.config.ts`, or the `commit-sentinel` field of the root `package.json` — and run commit-sentinel from any package directory (e.g. `packages/app`) — the root config is found automatically. Configs **above** the repo root are never picked up, and outside a git repository parent directories are not searched either.
 
-This is a best-effort guard against accidentally loading an unrelated config — **not a security boundary**. The `.git` marker is detected by a plain existence check and is trivial to forge, and a config file is executable TypeScript: anyone with write access to a parent directory can make a planted config load. Only run commit-sentinel in directories you trust.
+This is a best-effort guard against accidentally loading an unrelated config — **not a security boundary**. The `.git` marker is detected by a plain existence check and is trivial to forge. A `.ts` or `.js` config is executable code, so anyone with write access to a parent directory can make planted code run. A JSON config is only data, but a planted one can still change or switch off the rules. Only run commit-sentinel in directories you trust.
 
-> **Upgrading:** before config walking was introduced, the config was looked up in the current working directory only. If you previously ran commit-sentinel from a subdirectory and relied on getting the built-in `strict` preset, an ancestor config now takes effect. Pass `--config ./my-config.ts` or place a `commit-sentinel.config.ts` in the working directory to pin the behavior explicitly.
+> **Upgrading:** before config walking was introduced, the config was looked up in the current working directory only. If you previously ran commit-sentinel from a subdirectory and relied on getting the built-in `strict` preset, an ancestor config now takes effect. Pass `--config ./my-config.ts` or place a `commit-sentinel.config.ts` in the working directory to pin the behavior explicitly. Likewise, a `commit-sentinel.config.js` or `commit-sentinel.config.json` that was silently ignored before now applies.
 
-> **Note:** Node.js caches ESM `import()` by URL. If you change the config file, restart the process to pick up the new values.
+> **Note:** Node.js caches ESM `import()` by URL. If you change a `.ts` or `.js` config file, restart the process to pick up the new values.
 
 ## Ignoring auto-generated commits
 

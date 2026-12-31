@@ -2,7 +2,7 @@ import type { ParsedCommit } from './parser.ts';
 import { parseCommit } from './parser.ts';
 import type { GitMeta } from './git.ts';
 import type { ActiveSeverity, RangeCommit, RuleProblem } from './rules/types.ts';
-import type { ResolvedConfig, ResolvedRuleEntry } from './config/loader.ts';
+import type { ResolvedConfig, ResolvedRuleEntry } from './config/resolve.ts';
 import { builtinRules } from './rules/registry.ts';
 import { defaultIgnores, findIgnoreMatch } from './ignores.ts';
 

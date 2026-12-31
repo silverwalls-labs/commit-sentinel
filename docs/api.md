@@ -23,7 +23,7 @@ if (!report.valid) {
 }
 ```
 
-`loadConfig(cwd?, configPath?, fallbackPreset?)` accepts an optional third parameter naming the preset to use when no config applies; it defaults to `strict`. `ResolvedConfig.configPath` is the absolute path of the config file that supplied the rules, and is absent when none applied. An unknown fallback preset name throws before any config file is imported, even when a config file would apply.
+`loadConfig(cwd?, configPath?, fallbackPreset?)` accepts an optional third parameter naming the preset to use when no config applies; it defaults to `strict`. The config is discovered in the `commit-sentinel` field of `package.json`, then `commit-sentinel.config.ts`, `.js`, `.json` — the first one found in a directory wins, and the nearest directory wins (see [configuration.md](./configuration.md#where-the-config-can-live)). `ResolvedConfig.configPath` is the absolute path of the file that supplied the rules — `package.json` included — and is absent when none applied. An unknown fallback preset name throws before any config file is imported, even when a config file would apply.
 
 For ranges, `readCommitsInRange(range)` reads every non-merge commit (sha, raw message, git metadata) with two parallel git commands — `git rev-list --header` for signature presence and `git log` for the rest — and `validateRangeRules(range, commits, config)` runs the range-scoped rules (those defining `checkRange`, e.g. `max-commits`) against `RangeCommit` objects (`{ sha, commit, git }`) and returns a synthetic `ValidationReport` carrying `range` and `kind: "range"` instead of a `sha` — or `null` when nothing fired. It runs on empty ranges too, so a rule can report on zero commits. Combine it with `validate` to reproduce the CLI's `--range` mode:
 

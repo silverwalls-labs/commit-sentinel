@@ -950,6 +950,80 @@ describe('CLI e2e monorepo config walking', () => {
   });
 });
 
+describe('CLI e2e monorepo config in the root package.json field', () => {
+  let dir: string;
+  let previousCwd: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await createFixtureRepo('commit-sentinel-e2e-pkgfield-', ['chore: seed']);
+    await writeFile(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        'commit-sentinel': {
+          extends: 'strict',
+          rules: { 'subject-max-length': ['error', { max: 5 }] },
+        },
+      }),
+    );
+    const app = join(dir, 'packages', 'app');
+    await mkdir(app, { recursive: true });
+    // The package's own package.json has no field — it must not stop the walk.
+    await writeFile(join(app, 'package.json'), '{}');
+    process.chdir(app);
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    // Guard: beforeEach may throw before `dir` is assigned.
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+
+  it('applies the root package.json field from a nested package directory', async () => {
+    const result = await runCli(['--message', 'feat: this subject is longer than five chars']);
+    assert.equal(result.exitCode, 2);
+    assert.match(result.stderr, /\[subject-max-length\]/);
+  });
+
+  it('passes a short subject against the root config', async () => {
+    const result = await runCli(['--message', 'feat: ok']);
+    assert.equal(result.exitCode, 0);
+  });
+});
+
+describe('CLI e2e .js config in a CommonJS project', () => {
+  let dir: string;
+  let previousCwd: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await createFixtureRepo('commit-sentinel-e2e-cjsconfig-', ['chore: seed']);
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ type: 'commonjs' }));
+    await writeFile(
+      join(dir, 'commit-sentinel.config.js'),
+      `module.exports = { extends: 'strict', rules: { 'subject-max-length': ['error', { max: 5 }] } };\n`,
+    );
+    process.chdir(dir);
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    // Guard: beforeEach may throw before `dir` is assigned.
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+
+  it('applies the commit-sentinel.config.js', async () => {
+    const result = await runCli(['--message', 'feat: this subject is longer than five chars']);
+    assert.equal(result.exitCode, 2);
+    assert.match(result.stderr, /\[subject-max-length\]/);
+  });
+
+  it('passes a short subject against the .js config', async () => {
+    const result = await runCli(['--message', 'feat: ok']);
+    assert.equal(result.exitCode, 0);
+  });
+});
+
 describe('CLI e2e signed rule with a real SSH signature', { skip: skipSsh }, () => {
   let dir: string;
   let previousCwd: string;

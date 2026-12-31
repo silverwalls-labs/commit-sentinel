@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": ["src/config-file/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["*", "!node:*", "!node:*/*", "!./*"], "message": "src/config-file must stay stand-alone: import only node: built-ins and its own files." }] }]
+      }
+    }
+  ]
+}

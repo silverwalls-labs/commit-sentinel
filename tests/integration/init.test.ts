@@ -246,6 +246,69 @@ describe('createConfigFile', () => {
     });
   });
 
+  describe('a config in another format that already applies', () => {
+    it('refuses a .js config, naming it and writing nothing', async () => {
+      await enter(root, JSON.stringify({ type: 'module' }));
+      const existing = join(cwd, 'commit-sentinel.config.js');
+      await writeFile(existing, `export default { extends: 'conventional' };\n`);
+
+      await assert.rejects(
+        () => createConfigFile(cwd),
+        (err: Error) => {
+          assert.equal(err.message, `A config file already applies here: ${existing}`);
+          return true;
+        },
+      );
+      assert.equal(await entryExists(join(cwd, CONFIG_FILE)), false);
+      assert.equal(await readFile(existing, 'utf8'), `export default { extends: 'conventional' };\n`);
+    });
+
+    it('refuses a package.json field, naming the file and writing nothing', async () => {
+      await enter(
+        root,
+        JSON.stringify({ type: 'module', 'commit-sentinel': { extends: 'conventional' } }),
+      );
+      const pkgPath = join(cwd, 'package.json');
+
+      await assert.rejects(
+        () => createConfigFile(cwd),
+        (err: Error) => {
+          assert.equal(err.message, `A config file already applies here: ${pkgPath}`);
+          return true;
+        },
+      );
+      assert.equal(await entryExists(join(cwd, CONFIG_FILE)), false);
+    });
+  });
+
+  describe('a broken package.json in a parent inside the repository', () => {
+    beforeEach(async () => {
+      // Repo root is `root` (broken package.json + .git); the working
+      // directory is root/child, whose own package.json is valid — the config
+      // search still reads the parent's broken one.
+      await writeFile(join(root, 'package.json'), '{ not json');
+      await mkdir(join(root, '.git'));
+      const child = join(root, 'child');
+      await mkdir(child);
+      await writeFile(join(child, 'package.json'), JSON.stringify({ type: 'module' }));
+      process.chdir(child);
+      cwd = process.cwd();
+    });
+
+    it('fails with Cannot read and writes nothing', async () => {
+      // The walked path derives from the resolved cwd, not the mkdtemp value.
+      const pkgPath = join(dirname(cwd), 'package.json');
+      await assert.rejects(
+        () => createConfigFile(cwd),
+        (err: Error) => {
+          assert.ok(err.message.startsWith(`Cannot read ${pkgPath}: `), err.message);
+          return true;
+        },
+      );
+      assert.equal(await entryExists(join(cwd, CONFIG_FILE)), false);
+    });
+  });
+
   describe('an entry already at the config path', () => {
     beforeEach(async () => {
       await enter(root, JSON.stringify({ type: 'module' }));

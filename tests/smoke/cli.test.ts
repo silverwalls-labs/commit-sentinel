@@ -59,6 +59,22 @@ describe('CLI run()', () => {
     assert.equal(result.stderr, '');
   });
 
+  it('applies a .json config passed with --config', async () => {
+    const configPath = join(dir, 'subject-max.config.json');
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        extends: 'strict',
+        rules: { 'subject-max-length': ['error', { max: 5 }] },
+      }),
+    );
+
+    // 'feat: add login' passes the strict preset but not this config.
+    const result = await run(['--message', 'feat: add login', '--config', configPath]);
+    assert.equal(result.exitCode, 2);
+    assert.match(result.stderr, /\[subject-max-length\]/);
+  });
+
   it('hardened preset rejects a scope-less, body-less message', async () => {
     const configPath = join(dir, 'hardened.config.ts');
     await writeFile(configPath, `export default { extends: 'hardened' };`);
@@ -619,6 +635,36 @@ describe('CLI run() --preset with a config file', () => {
       result.stderr,
       'Unknown preset "bogus". Available presets: strict, conventional, angular, hardened.\n',
     );
+  });
+});
+
+describe('CLI run() --preset with a package.json field config', () => {
+  let dir: string;
+  let previousCwd: string;
+  let notice: string;
+
+  beforeEach(async () => {
+    previousCwd = process.cwd();
+    dir = await createFixtureRepo('commit-sentinel-preset-pkg-', ['chore: bootstrap fixture']);
+    await writeFile(
+      join(dir, 'package.json'),
+      JSON.stringify({ 'commit-sentinel': { extends: 'strict' } }),
+    );
+    process.chdir(dir);
+    // process.cwd() resolves symlinks, matching the CLI's derived config path.
+    notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'package.json')}.\n`;
+  });
+
+  afterEach(async () => {
+    process.chdir(previousCwd);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('names package.json in the ignored-preset note', async () => {
+    // 'feat: add login' fails the hardened preset but passes this config.
+    const result = await run(['--message', 'feat: add login', '--preset', 'hardened']);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, notice);
   });
 });
 

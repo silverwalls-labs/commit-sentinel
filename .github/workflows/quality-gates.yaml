@@ -182,11 +182,11 @@ jobs:
           echo "Contents:"
           tar tzf "$TARBALL"
           echo ""
-          if [ "$SIZE" -gt 102400 ]; then
-            echo "::error::Package size ${SIZE_KB} KB exceeds 100 KB limit"
+          if [ "$SIZE" -gt 122880 ]; then
+            echo "::error::Package size ${SIZE_KB} KB exceeds 120 KB limit"
             exit 1
           fi
-          echo "✓ Package size ${SIZE_KB} KB is within 100 KB limit"
+          echo "✓ Package size ${SIZE_KB} KB is within 120 KB limit"
 
       - name: Bin Shim Smoke Test
         run: |

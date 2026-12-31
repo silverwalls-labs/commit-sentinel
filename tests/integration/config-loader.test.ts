@@ -1072,4 +1072,124 @@ describe('loadConfig', () => {
       );
     });
   });
+
+  describe('config file formats', () => {
+    // One config — extends, a rule with options, one warn, one off — written
+    // in every format. All four must resolve to the same rules.
+    const shared = {
+      extends: 'conventional',
+      rules: {
+        'type-enum': ['error', { allowed: ['feat', 'fix', 'chore', 'revert', 'docs'] }],
+        'subject-max-length': 'warn',
+        'format': 'off',
+      },
+    };
+
+    it('resolves the same rules from .ts, .js, .json and the package.json field', async () => {
+      const tsDir = join(dir, 'ts');
+      const jsDir = join(dir, 'js');
+      const jsonDir = join(dir, 'json');
+      const pkgDir = join(dir, 'pkg');
+      for (const d of [tsDir, jsDir, jsonDir, pkgDir]) await mkdir(d);
+
+      await writeFile(
+        join(tsDir, 'commit-sentinel.config.ts'),
+        `export default ${JSON.stringify(shared)};\n`,
+      );
+      await writeFile(join(jsDir, 'package.json'), JSON.stringify({ type: 'module' }));
+      await writeFile(
+        join(jsDir, 'commit-sentinel.config.js'),
+        `export default ${JSON.stringify(shared)};\n`,
+      );
+      await writeFile(join(jsonDir, 'commit-sentinel.config.json'), JSON.stringify(shared));
+      await writeFile(
+        join(pkgDir, 'package.json'),
+        JSON.stringify({ 'commit-sentinel': shared }),
+      );
+
+      const fromTs = await loadConfig(tsDir);
+      assert.equal(fromTs.configPath, join(tsDir, 'commit-sentinel.config.ts'));
+      // The config must differ from the strict fallback, or the comparison
+      // below could pass without any config applying.
+      assert.equal(fromTs.rules['format'], undefined);
+      assert.equal(fromTs.rules['subject-max-length']!.severity, 'warn');
+      assert.deepEqual(fromTs.rules['type-enum']!.options, {
+        allowed: ['feat', 'fix', 'chore', 'revert', 'docs'],
+      });
+      assert.equal(validate('docs: update readme', fromTs).valid, true);
+
+      for (const [d, file] of [
+        [jsDir, 'commit-sentinel.config.js'],
+        [jsonDir, 'commit-sentinel.config.json'],
+        [pkgDir, 'package.json'],
+      ] as const) {
+        const config = await loadConfig(d);
+        assert.equal(config.configPath, join(d, file), file);
+        assert.deepEqual(config.rules, fromTs.rules, file);
+      }
+    });
+
+    for (const [name, jsonSource, tsSource, kind] of [
+      ['a string', '"conventional"', `'conventional'`, 'string'],
+      ['null', 'null', 'null', 'null'],
+      ['an array', '[]', '[]', 'array'],
+      ['a number', '42', '42', 'number'],
+    ] as const) {
+      it(`rejects ${name} in a .json config with the exact message`, async () => {
+        const sub = join(dir, 'json');
+        await mkdir(sub);
+        const path = join(sub, 'commit-sentinel.config.json');
+        await writeFile(path, jsonSource);
+
+        await assert.rejects(
+          () => loadConfig(sub),
+          (err: Error) => {
+            assert.equal(
+              err.message,
+              `Invalid config in "${path}": expected an object, got: ${kind}.`,
+            );
+            return true;
+          },
+        );
+      });
+
+      it(`rejects ${name} as a .ts default export with the exact message`, async () => {
+        const sub = join(dir, 'ts');
+        await mkdir(sub);
+        const path = join(sub, 'commit-sentinel.config.ts');
+        await writeFile(path, `export default ${tsSource};\n`);
+
+        await assert.rejects(
+          () => loadConfig(sub),
+          (err: Error) => {
+            assert.equal(
+              err.message,
+              `Invalid config in "${path}": expected an object, got: ${kind}.`,
+            );
+            return true;
+          },
+        );
+      });
+    }
+
+    it('rejects plugins in a JSON config with the usual message', async () => {
+      const sub = join(dir, 'json');
+      await mkdir(sub);
+      await writeFile(
+        join(sub, 'commit-sentinel.config.json'),
+        JSON.stringify({ plugins: [{}] }),
+      );
+
+      await assert.rejects(
+        () => loadConfig(sub),
+        (err: Error) => {
+          assert.equal(
+            err.message,
+            'Invalid entry in "plugins": expected a rule created with defineRule() (an object with meta.name and a validate function; validateOptions and checkRange, when present, must also be functions).',
+          );
+          return true;
+        },
+      );
+    });
+  });
 });
