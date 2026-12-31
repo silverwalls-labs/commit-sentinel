@@ -67,7 +67,7 @@ See [docs/configuration.md](./docs/configuration.md) for config resolution, seve
 | **strict** (default) | `feat`, `fix`, `chore`, `revert` | header-max-length: warn@100, max-commits: error@10 |
 | **conventional** | `feat`, `fix`, `build`, `ci`, `docs`, `perf`, `refactor`, `style`, `test`, `chore`, `revert` | subject-case: warn@lower, subject-no-trailing-period: error, header-max-length: warn@100, max-commits: error@10 |
 | **angular** | `build`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `test` | scope-case: error@lower, subject-case: error@lower, subject-no-trailing-period: error, breaking-change: error (footer required with `!`), header-max-length: error@100, body/footer-max-line-length: error@100, max-commits: error@10 |
-| **hardened** | same as conventional | **all 25 rules at error** — subject-max: 72, no trailing period, max 5 commits per range, header/body/footer lines: 100, lowercase scope + body required, body min 20 chars, breaking-change footer required, blank line before footers, DCO sign-off + issue reference required, co-author lines checked, signed commits, agent attribution blocked |
+| **hardened** | same as conventional | **all 27 rules at error** — subject-max: 72, no trailing period, max 5 commits per range, header/body/footer lines: 100, lowercase scope + body required, body min 20 chars, breaking-change footer required, blank line before footers, DCO sign-off + issue reference required, co-author lines checked, signed commits, agent attribution blocked |
 
 ```bash
 # Use hardened when no repository config applies
@@ -78,14 +78,14 @@ commit-sentinel --preset hardened --base main
 
 > **Note:** Every preset enables `max-commits` at error — 10 commits per validated range (`--range`/`--base`), tightened to 5 in hardened. Tune it via `'max-commits': ['error', { max: 20 }]` or disable with `'off'`.
 
-> **Note:** In the hardened preset, `scope-enum`, `author-email`, `author-name` and `committer-email` are enabled but pass-through with their defaults (any scope, any email, any name) — override their options to lock them down, e.g. `'author-email': ['error', { pattern: '^.+@company\\.com$' }]`.
+> **Note:** In the hardened preset, `scope-enum`, `scope-pattern`, `message-pattern`, `author-email`, `author-name` and `committer-email` are enabled but pass-through with their defaults (any scope, any message, any email, any name) — override their options to lock them down, e.g. `'author-email': ['error', { pattern: '^.+@company\\.com$' }]`.
 
 ## Documentation
 
 | Guide | Contents |
 |-------|----------|
 | [Configuration](./docs/configuration.md) | Config resolution, severity levels, custom rules |
-| [Rules](./docs/rules.md) | All 25 built-in rules, options, and defaults |
+| [Rules](./docs/rules.md) | All 27 built-in rules, options, and defaults |
 | [CLI reference](./docs/cli.md) | Options, examples, exit codes, output formats |
 | [Integrations](./docs/integrations.md) | Husky, lefthook, CI/CD pipelines |
 | [API](./docs/api.md) | Programmatic usage — `parseCommit`, `validate`, `loadConfig` |

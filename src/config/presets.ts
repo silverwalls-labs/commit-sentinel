@@ -55,8 +55,9 @@ export const angular: Preset = {
  * Hardened preset: every built-in rule enabled at `error` severity.
  *
  * Rules whose defaults are pass-through stay configurable: `scope-enum`
- * allows any scope and `author-email`, `author-name` and `committer-email`
- * match any value until their options are overridden.
+ * and `scope-pattern` allow any scope, `message-pattern` accepts any
+ * message, and `author-email`, `author-name` and `committer-email` match
+ * any value until their options are overridden.
  */
 export const hardened: Preset = {
   'format': 'error',
@@ -70,6 +71,7 @@ export const hardened: Preset = {
     },
   ],
   'scope-enum': 'error',
+  'scope-pattern': 'error',
   'scope-required': 'error',
   'scope-case': ['error', { case: 'lower' }],
   'subject-max-length': ['error', { max: 72 }],
@@ -77,6 +79,7 @@ export const hardened: Preset = {
   'subject-case': ['error', { case: 'lower' }],
   'subject-no-trailing-period': 'error',
   'header-max-length': ['error', { max: 100 }],
+  'message-pattern': 'error',
   'body-required': 'error',
   'body-min-length': ['error', { min: 20 }],
   'body-max-line-length': ['error', { max: 100 }],

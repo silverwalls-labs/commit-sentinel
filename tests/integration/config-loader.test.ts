@@ -512,6 +512,28 @@ describe('loadConfig', () => {
       );
     });
 
+    it('throws for an invalid message-pattern pattern', async () => {
+      const configContent = `
+        export default {
+          extends: 'strict',
+          rules: {
+            'message-pattern': ['error', { pattern: '(' }],
+          },
+        };
+      `;
+      await writeFile(join(dir, 'commit-sentinel.config.ts'), configContent);
+      await assert.rejects(
+        () => loadConfig(dir),
+        (err: Error) => {
+          assert.equal(
+            err.message,
+            'Invalid options for rule "message-pattern": Invalid message-pattern pattern: "(".',
+          );
+          return true;
+        },
+      );
+    });
+
     it('accepts valid rule options without error', async () => {
       const configContent = `
         export default {

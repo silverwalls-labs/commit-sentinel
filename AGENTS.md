@@ -28,7 +28,7 @@ commit-sentinel.config.ts (user config)
 - **Git-metadata rules** (`author-email`, `author-name`, `committer-email`, `signed`) declare `requiresGit: true` and are skipped when git metadata is unavailable
 - **Config** loaded via native `import()` from `commit-sentinel.config.ts` — no config loaders
 - **Custom rules:** `plugins: Rule[]` in config, merged with builtins into `ResolvedConfig.ruleRegistry`; auto-enabled at `meta.defaultSeverity`, overridable via `rules`; name collisions and unknown rule names throw at load
-- **Presets:** strict (default), conventional, angular, hardened (all 25 rules at error)
+- **Presets:** strict (default), conventional, angular, hardened (all 27 rules at error)
 - **Init:** `src/init.ts` (`createConfigFile`) writes a starter config for `commit-sentinel init`; only `src/cli.ts` imports it — not exported from any index
 - **Hooks:** `src/hooks.ts` (`installHook`, `uninstallHook`) writes and removes the `commit-msg` hook for `commit-sentinel hooks install|uninstall`; only `src/cli.ts` imports it — not exported from any index
 - **Version:** single source of truth in `src/version.ts` — must match `package.json` (checked by `scripts/check-version.ts`)

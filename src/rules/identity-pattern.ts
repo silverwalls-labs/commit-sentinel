@@ -1,10 +1,7 @@
 import type { GitMeta } from '../git.ts';
 import { defineRule } from './define-rule.ts';
+import { checkPatternOption, compilePattern, type PatternOptions } from './pattern.ts';
 import type { Rule } from './types.ts';
-
-export interface IdentityPatternOptions {
-  pattern?: string;
-}
 
 /** What defines one identity pattern rule. */
 interface IdentityPatternSpec {
@@ -32,9 +29,9 @@ interface IdentityPatternSpec {
  */
 export function defineIdentityPatternRule(
   spec: IdentityPatternSpec,
-): Rule<IdentityPatternOptions> {
+): Rule<PatternOptions> {
   const { name, label, read, suggestion } = spec;
-  return defineRule<IdentityPatternOptions>({
+  return defineRule<PatternOptions>({
     meta: {
       name,
       description: `${label} must match the specified pattern`,
@@ -43,46 +40,16 @@ export function defineIdentityPatternRule(
       defaultSeverity: 'error',
     },
     validateOptions(options) {
-      if (options.pattern !== undefined && typeof options.pattern !== 'string') {
-        return [
-          {
-            message: `Invalid ${name} pattern: "${String(options.pattern)}". "pattern" must be a string.`,
-            suggestion: 'Check the regex syntax in your config.',
-          },
-        ];
-      }
-      const pattern = options.pattern ?? '.+';
-      try {
-        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-        new RegExp(pattern);
-        return [];
-      } catch {
-        return [
-          {
-            message: `Invalid ${name} pattern: "${pattern}".`,
-            suggestion: 'Check the regex syntax in your config.',
-          },
-        ];
-      }
+      return checkPatternOption(name, options.pattern);
     },
     validate({ git, options }) {
       if (git === null) return [];
       const pattern = options.pattern ?? '.+';
-      let re: RegExp;
-      try {
-        // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-        re = new RegExp(pattern);
-      } catch {
-        return [
-          {
-            message: `Invalid ${name} pattern: "${pattern}".`,
-            suggestion: 'Check the regex syntax in your config.',
-          },
-        ];
-      }
+      const compiled = compilePattern(name, pattern);
+      if (!(compiled instanceof RegExp)) return [compiled];
       const value = read(git);
       if (value === undefined) return [];
-      if (re.test(value)) return [];
+      if (compiled.test(value)) return [];
       return [
         {
           message: `${label} "${value}" does not match pattern /${pattern}/.`,

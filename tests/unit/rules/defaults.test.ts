@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { parseCommit } from '../../../src/parser.ts';
-import { getRule } from '../../../src/rules/registry.ts';
+import { builtinRules, getRule } from '../../../src/rules/registry.ts';
 import { subjectMaxLengthRule } from '../../../src/rules/subject-max-length.ts';
 import { subjectMinLengthRule } from '../../../src/rules/subject-min-length.ts';
 import { headerMaxLengthRule } from '../../../src/rules/header-max-length.ts';
@@ -186,5 +186,13 @@ describe('getRule', () => {
 
   it('returns undefined for unknown rule', () => {
     assert.equal(getRule('nonexistent'), undefined);
+  });
+});
+
+describe('builtinRules', () => {
+  it('keys every rule by its meta.name', () => {
+    for (const [name, rule] of builtinRules) {
+      assert.equal(rule.meta.name, name);
+    }
   });
 });
