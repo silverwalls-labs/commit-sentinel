@@ -1,17 +1,17 @@
 import { strict as assert } from 'node:assert';
 import { execFile } from 'node:child_process';
-import { access, chmod, constants, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { access, chmod, constants, mkdir, symlink, writeFile } from 'node:fs/promises';
+import { delimiter, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import { runCli, runNode } from '../helpers/spawn.ts';
 import { clearCiEnv } from '../helpers/ci-env.ts';
-import { gitEnv, hookEnv, isolateGit, hasSshKeygen } from '../helpers/git-env.ts';
-import { commitFileIn, createFixtureRepo } from '../helpers/fixture-repo.ts';
+import { gitEnv, hookEnv, hasSshKeygen, useIsolatedGit } from '../helpers/git-env.ts';
+import { commitFileIn, commitIn, commitMergeHistory, gitIn, initRepo } from '../helpers/fixture-repo.ts';
 import { agentWarnConfigSource } from '../fixtures/configs.ts';
 import { INDEX_URL } from '../helpers/index-url.ts';
+import { hasAbove, useTempDir } from '../helpers/temp-dir.ts';
 
 // Ambient CI variables would change what the spawned CLI checks and add
 // annotations to the output compared below.
@@ -21,39 +21,11 @@ const execFileAsync = promisify(execFile);
 
 const skipSsh = (await hasSshKeygen()) ? false : 'ssh-keygen is not installed';
 
-/** Whether any entry exists at `path` (plain existence, any kind). */
-async function entryExists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether any directory at or above `startDir` contains a `package.json`.
- * Independent oracle for fixtures under the host's tmpdir: what lies above
- * them depends on the machine.
- */
-async function hasPackageJsonAbove(startDir: string): Promise<boolean> {
-  for (let dir = startDir; ; ) {
-    if (await entryExists(join(dir, 'package.json'))) return true;
-    const parent = dirname(dir);
-    if (parent === dir) return false;
-    dir = parent;
-  }
-}
-
 describe('CLI e2e', () => {
   let dir: string;
 
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-'));
-  });
-
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
+  useTempDir('commit-sentinel-e2e-', (path) => {
+    dir = path;
   });
 
   // ── happy paths ──
@@ -505,33 +477,12 @@ describe('CLI e2e', () => {
 
 describe('CLI e2e range with merge commits', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-merge-'));
-
-    const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
-    const commit = (message: string) =>
-      git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'commit', '--allow-empty', '-m', message]);
-
-    // main: A -- C -- M (merge of side)
-    // side:     \-- B --/
-    await git(['init', '-q', '-b', 'main']);
-    await commit('feat: first feature');
-    await git(['checkout', '-q', '-b', 'side']);
-    await commit('feat: side feature');
-    await git(['checkout', '-q', 'main']);
-    await commit('feat: second feature');
-    await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-      'merge', '--no-edit', 'side']);
+  useTempDir('commit-sentinel-e2e-merge-', async (path) => {
+    dir = path;
+    await initRepo(dir);
+    await commitMergeHistory(dir);
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('skips merge commits when validating a range', async () => {
@@ -548,27 +499,14 @@ describe('CLI e2e range with merge commits', () => {
 
 describe('CLI e2e git-generated commits (issue #24 acceptance)', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-revert-'));
-    await execFileAsync('git', ['init', '-q', '-b', 'main'], { cwd: dir, env: gitEnv });
+  useTempDir('commit-sentinel-e2e-revert-', async (path) => {
+    dir = path;
+    await initRepo(dir);
     process.chdir(dir);
   });
 
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  const gitRevertHead = () =>
-    execFileAsync(
-      'git',
-      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'revert', '--no-edit', 'HEAD'],
-      { cwd: dir, env: gitEnv },
-    );
+  const gitRevertHead = () => gitIn(dir, ['revert', '--no-edit', 'HEAD']);
 
   for (const preset of ['strict', 'conventional', 'angular', 'hardened']) {
     it(`accepts a real git revert on --commit HEAD with the ${preset} preset`, async () => {
@@ -585,18 +523,7 @@ describe('CLI e2e git-generated commits (issue #24 acceptance)', () => {
   }
 
   it('accepts a real merge commit on the default --commit HEAD path', async () => {
-    const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
-    const commit = (message: string) =>
-      git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'commit', '--allow-empty', '-m', message]);
-
-    await commit('feat: first feature');
-    await git(['checkout', '-q', '-b', 'side']);
-    await commit('feat: side feature');
-    await git(['checkout', '-q', 'main']);
-    await commit('feat: second feature');
-    await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-      'merge', '--no-edit', 'side']);
+    await commitMergeHistory(dir);
 
     // Single-commit validation of the merge commit itself (the gap range
     // mode never had, thanks to --no-merges).
@@ -648,12 +575,8 @@ describe('CLI e2e git-generated commits (issue #24 acceptance)', () => {
 describe('CLI e2e symlinked entry (npm bin shims)', () => {
   let dir: string;
 
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-symlink-'));
-  });
-
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
+  useTempDir('commit-sentinel-e2e-symlink-', (path) => {
+    dir = path;
   });
 
   const makeBinShim = () =>
@@ -688,11 +611,10 @@ describe('CLI e2e symlinked entry (npm bin shims)', () => {
 
 describe('CLI e2e max-commits range rule', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await createFixtureRepo('commit-sentinel-e2e-maxcommits-', [
+  useTempDir('commit-sentinel-e2e-maxcommits-', async (path) => {
+    dir = path;
+    await initRepo(dir, [
       'chore: first',
       'chore: second',
       'chore: third',
@@ -703,11 +625,6 @@ describe('CLI e2e max-commits range rule', () => {
       `export default { extends: 'strict', rules: { 'max-commits': ['error', { max: 2 }] } };`,
     );
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('fails a range containing more commits than the maximum', async () => {
@@ -741,26 +658,22 @@ describe('CLI e2e max-commits range rule', () => {
 
 describe('CLI e2e identity rules', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await createFixtureRepo('commit-sentinel-e2e-identity-', ['chore: bootstrap fixture']);
+  useTempDir('commit-sentinel-e2e-identity-', async (path) => {
+    dir = path;
+    await initRepo(dir, ['chore: bootstrap fixture']);
     // Author name `root`, a committer email outside the company domain and a
     // malformed Co-authored-by line. The environment variables take
-    // precedence over the `-c` identity of the fixture helpers.
-    await execFileAsync(
-      'git',
+    // precedence over the user.name/user.email identity gitEnv carries.
+    await gitIn(
+      dir,
       ['commit', '--allow-empty', '-m', 'feat: bad identity\n\nCo-authored-by: Jane Doe'],
       {
-        cwd: dir,
-        env: {
-          ...gitEnv,
-          GIT_AUTHOR_NAME: 'root',
-          GIT_AUTHOR_EMAIL: 'ada@company.com',
-          GIT_COMMITTER_NAME: 'Ada Lovelace',
-          GIT_COMMITTER_EMAIL: 'root@example.com',
-        },
+        ...gitEnv,
+        GIT_AUTHOR_NAME: 'root',
+        GIT_AUTHOR_EMAIL: 'ada@company.com',
+        GIT_COMMITTER_NAME: 'Ada Lovelace',
+        GIT_COMMITTER_EMAIL: 'root@example.com',
       },
     );
     await writeFile(
@@ -775,11 +688,6 @@ describe('CLI e2e identity rules', () => {
       };\n`,
     );
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('--commit HEAD exits 2 and names all three rules', async () => {
@@ -801,21 +709,18 @@ describe('CLI e2e identity rules', () => {
   });
 
   it('a correct commit exits 0', async () => {
-    await execFileAsync(
-      'git',
+    await gitIn(
+      dir,
       [
         'commit', '--allow-empty', '-m',
         'feat: good identity\n\nCo-authored-by: Jane Doe <jane@example.com>',
       ],
       {
-        cwd: dir,
-        env: {
-          ...gitEnv,
-          GIT_AUTHOR_NAME: 'Ada Lovelace',
-          GIT_AUTHOR_EMAIL: 'ada@company.com',
-          GIT_COMMITTER_NAME: 'Bob Builder',
-          GIT_COMMITTER_EMAIL: 'bob@company.com',
-        },
+        ...gitEnv,
+        GIT_AUTHOR_NAME: 'Ada Lovelace',
+        GIT_AUTHOR_EMAIL: 'ada@company.com',
+        GIT_COMMITTER_NAME: 'Bob Builder',
+        GIT_COMMITTER_EMAIL: 'bob@company.com',
       },
     );
     const result = await runCli(['--commit', 'HEAD', '--config', 'identity.config.ts']);
@@ -841,11 +746,10 @@ describe('CLI e2e identity rules', () => {
 
 describe('CLI e2e message-pattern rule', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await createFixtureRepo('commit-sentinel-e2e-msgpattern-', ['chore: seed']);
+  useTempDir('commit-sentinel-e2e-msgpattern-', async (path) => {
+    dir = path;
+    await initRepo(dir, ['chore: seed']);
     await writeFile(
       join(dir, 'commit-sentinel.config.ts'),
       `export default {
@@ -860,18 +764,8 @@ describe('CLI e2e message-pattern rule', () => {
       messageFile,
       'ABC-1 Add x\n\n# Why?\n\nbecause  \n\n\n\nRefs #1\n# Please enter the commit message\n',
     );
-    await execFileAsync(
-      'git',
-      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'commit', '--allow-empty', '--cleanup=strip', '-F', messageFile],
-      { cwd: dir, env: gitEnv },
-    );
+    await gitIn(dir, ['commit', '--allow-empty', '--cleanup=strip', '-F', messageFile]);
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('--file, --commit HEAD and --range HEAD~1..HEAD all exit 0', async () => {
@@ -886,12 +780,7 @@ describe('CLI e2e message-pattern rule', () => {
   });
 
   it('exits 2 for a commit that does not match the pattern', async () => {
-    await execFileAsync(
-      'git',
-      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'commit', '--allow-empty', '-m', 'feat: add y'],
-      { cwd: dir, env: gitEnv },
-    );
+    await commitIn(dir, 'feat: add y');
     const result = await runCli(['--commit', 'HEAD']);
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, '');
@@ -901,17 +790,11 @@ describe('CLI e2e message-pattern rule', () => {
 
 describe('CLI e2e --preset', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await createFixtureRepo('commit-sentinel-e2e-preset-', ['feat: add login']);
+  useTempDir('commit-sentinel-e2e-preset-', async (path) => {
+    dir = path;
+    await initRepo(dir, ['feat: add login']);
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('uses hardened in a config-less repository', async () => {
@@ -924,23 +807,16 @@ describe('CLI e2e --preset', () => {
 
 describe('CLI e2e monorepo config walking', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await createFixtureRepo('commit-sentinel-e2e-walk-', ['chore: seed']);
+  useTempDir('commit-sentinel-e2e-walk-', async (path) => {
+    dir = path;
+    await initRepo(dir, ['chore: seed']);
     await writeFile(
       join(dir, 'commit-sentinel.config.ts'),
       `export default { extends: 'strict', rules: { 'subject-max-length': ['error', { max: 5 }] } };`,
     );
     await mkdir(join(dir, 'packages', 'app'), { recursive: true });
     process.chdir(join(dir, 'packages', 'app'));
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    // Guard: beforeEach may throw before `dir` is assigned.
-    if (dir) await rm(dir, { recursive: true, force: true });
   });
 
   it('finds the repo-root config from a nested package directory without --config', async () => {
@@ -957,11 +833,10 @@ describe('CLI e2e monorepo config walking', () => {
 
 describe('CLI e2e monorepo config in the root package.json field', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await createFixtureRepo('commit-sentinel-e2e-pkgfield-', ['chore: seed']);
+  useTempDir('commit-sentinel-e2e-pkgfield-', async (path) => {
+    dir = path;
+    await initRepo(dir, ['chore: seed']);
     await writeFile(
       join(dir, 'package.json'),
       JSON.stringify({
@@ -978,12 +853,6 @@ describe('CLI e2e monorepo config in the root package.json field', () => {
     process.chdir(app);
   });
 
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    // Guard: beforeEach may throw before `dir` is assigned.
-    if (dir) await rm(dir, { recursive: true, force: true });
-  });
-
   it('applies the root package.json field from a nested package directory', async () => {
     const result = await runCli(['--message', 'feat: this subject is longer than five chars']);
     assert.equal(result.exitCode, 2);
@@ -998,23 +867,16 @@ describe('CLI e2e monorepo config in the root package.json field', () => {
 
 describe('CLI e2e .js config in a CommonJS project', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await createFixtureRepo('commit-sentinel-e2e-cjsconfig-', ['chore: seed']);
+  useTempDir('commit-sentinel-e2e-cjsconfig-', async (path) => {
+    dir = path;
+    await initRepo(dir, ['chore: seed']);
     await writeFile(join(dir, 'package.json'), JSON.stringify({ type: 'commonjs' }));
     await writeFile(
       join(dir, 'commit-sentinel.config.js'),
       `module.exports = { extends: 'strict', rules: { 'subject-max-length': ['error', { max: 5 }] } };\n`,
     );
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    // Guard: beforeEach may throw before `dir` is assigned.
-    if (dir) await rm(dir, { recursive: true, force: true });
   });
 
   it('applies the commit-sentinel.config.js', async () => {
@@ -1031,36 +893,23 @@ describe('CLI e2e .js config in a CommonJS project', () => {
 
 describe('CLI e2e signed rule with a real SSH signature', { skip: skipSsh }, () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-signed-'));
-    const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
-    await git(['init', '-q', '-b', 'main']);
+  useTempDir('commit-sentinel-e2e-signed-', async (path) => {
+    dir = path;
+    await initRepo(dir, ['chore: root']);
     const key = join(dir, 'key');
     await execFileAsync(
       'ssh-keygen',
       ['-q', '-t', 'ed25519', '-N', '', '-f', key, '-C', 'test@example.com'],
       { cwd: dir, env: gitEnv },
     );
-    await git([
-      '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-      'commit', '--allow-empty', '-m', 'chore: root',
-    ]);
     // Signed, but no gpg.ssh.allowedSignersFile anywhere: the signature
     // cannot be checked where the CLI runs.
-    await git([
-      '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+    await gitIn(dir, [
       '-c', 'gpg.format=ssh', '-c', `user.signingkey=${key}`,
       'commit', '--allow-empty', '-S', '-m', 'feat: signed commit',
     ]);
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('exits 0 with signed at error when the signature cannot be checked', async () => {
@@ -1087,20 +936,13 @@ describe('CLI e2e signed rule with a real SSH signature', { skip: skipSsh }, () 
 
 describe('CLI e2e init', () => {
   let dir: string;
-  let previousCwd: string;
   let cwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-init-'));
+  useTempDir('commit-sentinel-e2e-init-', (path) => {
+    dir = path;
     // The spawn helpers take no cwd, so the child inherits this directory.
     process.chdir(dir);
     cwd = process.cwd();
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   for (const [name, packageJson] of [
@@ -1124,7 +966,7 @@ describe('CLI e2e init', () => {
   }
 
   it('creates a config Node loads without warnings (no package.json)', async (t) => {
-    if (await hasPackageJsonAbove(cwd)) {
+    if (await hasAbove(cwd, 'package.json')) {
       t.skip('host has a package.json above tmpdir; the written form would depend on it');
       return;
     }
@@ -1142,22 +984,16 @@ describe('CLI e2e init', () => {
 
 describe('CLI e2e commit-msg hook', () => {
   let dir: string;
-  let previousCwd: string;
-  let restoreGit: () => void;
 
   const git = (args: string[], options: { cwd?: string; env?: Record<string, string> } = {}) =>
-    execFileAsync('git', args, { cwd: options.cwd ?? dir, env: options.env ?? hookEnv });
+    gitIn(options.cwd ?? dir, args, options.env ?? hookEnv);
 
   const commit = (
     message: string,
     args: string[] = [],
     options: { cwd?: string; env?: Record<string, string> } = {},
   ) =>
-    git(
-      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'commit', '--allow-empty', ...args, '-m', message],
-      options,
-    );
+    git(['commit', '--allow-empty', ...args, '-m', message], options);
 
   const head = async () => (await git(['rev-parse', 'HEAD'])).stdout.trim();
 
@@ -1197,19 +1033,15 @@ describe('CLI e2e commit-msg hook', () => {
   const commitViaEditor = async (args: string[], editorEnv: Record<string, string>) => {
     await writeFile(join(dir, 'a.txt'), `change ${args.join(' ')}\n`);
     await git(['add', 'a.txt']);
-    return git(
-      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', ...args],
-      { env: { ...hookEnv, ...editorEnv } },
-    );
+    return git(['commit', ...args], { env: { ...hookEnv, ...editorEnv } });
   };
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    // The CLI is spawned as a child and inherits process.env: isolate it
-    // before the first git command — no ambient repository variables, no
-    // user git configuration.
-    restoreGit = isolateGit();
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-cmsg-'));
+  // The CLI is spawned as a child and inherits process.env: isolate it
+  // before the first git command — no ambient repository variables, no
+  // user git configuration.
+  useIsolatedGit();
+  useTempDir('commit-sentinel-e2e-cmsg-', async (path) => {
+    dir = path;
     await git(['init', '-q', '-b', 'main']);
     // A local install the hook can find: a small executable script that runs
     // src/bin.ts with the current node.
@@ -1224,12 +1056,6 @@ describe('CLI e2e commit-msg hook', () => {
     process.chdir(dir);
     const installed = await runCli(['hooks', 'install']);
     assert.equal(installed.exitCode, 0, installed.stderr);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    restoreGit();
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('lets a good message commit', async () => {
@@ -1278,8 +1104,7 @@ describe('CLI e2e commit-msg hook', () => {
     }
     const { stderr } = await execFileAsync(
       await findExecutable('git'),
-      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'commit', '--allow-empty', '-m', 'bad message'],
+      ['commit', '--allow-empty', '-m', 'bad message'],
       { cwd: dir, env: { ...hookEnv, PATH: binDir } },
     );
     assert.match(
@@ -1342,20 +1167,13 @@ describe('CLI e2e commit-msg hook', () => {
 
 describe('CLI e2e --pr-body', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-prbody-'));
+  useTempDir('commit-sentinel-e2e-prbody-', async (path) => {
+    dir = path;
     // An empty .git directory stops the config lookup here, and any git
     // command would fail — --pr-body must never run one.
     await mkdir(join(dir, '.git'));
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   /**

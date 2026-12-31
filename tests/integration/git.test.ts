@@ -1,10 +1,8 @@
 import { strict as assert } from 'node:assert';
-import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import {
   parseGitMeta,
   parseCommitRecords,
@@ -15,10 +13,9 @@ import {
   listCommitsInRange,
   inspectHistory,
 } from '../../src/git.ts';
+import { commitIn, commitMergeHistory, gitIn, initRepo } from '../helpers/fixture-repo.ts';
 import { gitEnv } from '../helpers/git-env.ts';
-import { commitIn, createFixtureRepo } from '../helpers/fixture-repo.ts';
-
-const execFileAsync = promisify(execFile);
+import { useTempDir } from '../helpers/temp-dir.ts';
 
 describe('parseGitMeta', () => {
   const SHA = 'a'.repeat(40);
@@ -296,21 +293,15 @@ describe('git operations', () => {
 
 describe('readCommitsInRange (fixture git repo)', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await createFixtureRepo('commit-sentinel-readrange-', [
+  useTempDir('commit-sentinel-readrange-', async (path) => {
+    dir = path;
+    await initRepo(dir, [
       'chore: bootstrap fixture',
       'feat: multiline change\n\nBody line one.\n\nBody line two.',
       'fix: final change',
     ]);
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('matches the per-sha readers exactly, oldest first', async () => {
@@ -337,30 +328,25 @@ describe('readCommitsInRange (fixture git repo)', () => {
 
 describe('identity metadata (author vs committer)', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await createFixtureRepo('commit-sentinel-identity-', ['chore: bootstrap fixture']);
+  useTempDir('commit-sentinel-identity-', async (path) => {
+    dir = path;
+    await initRepo(dir, ['chore: bootstrap fixture']);
     // A commit whose author and committer differ in name and email. The
-    // environment variables take precedence over the `-c user.name=…`
-    // identity the fixture helpers pass.
-    await execFileAsync('git', ['commit', '--allow-empty', '-m', 'feat: distinct identities'], {
-      cwd: dir,
-      env: {
+    // environment variables take precedence over the user.name/user.email
+    // identity gitEnv carries.
+    await gitIn(
+      dir,
+      ['commit', '--allow-empty', '-m', 'feat: distinct identities'],
+      {
         ...gitEnv,
         GIT_AUTHOR_NAME: 'Ada Lovelace',
         GIT_AUTHOR_EMAIL: 'ada@example.com',
         GIT_COMMITTER_NAME: 'Bob Builder',
         GIT_COMMITTER_EMAIL: 'bob@example.com',
       },
-    });
+    );
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('readGitMeta records the author name and the committer email', async () => {
@@ -396,40 +382,19 @@ describe('identity metadata (author vs committer)', () => {
 
 describe('merge commits in ranges', () => {
   let dir: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-merge-'));
-
-    const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
-    const commit = (message: string) =>
-      git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'commit', '--allow-empty', '-m', message]);
-
-    // main: A -- C -- M (merge of side)
-    // side:     \-- B --/
-    await git(['init', '-q', '-b', 'main']);
-    await commit('feat: first feature');
-    await git(['checkout', '-q', '-b', 'side']);
-    await commit('feat: side feature');
-    await git(['checkout', '-q', 'main']);
-    await commit('feat: second feature');
-    await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-      'merge', '--no-edit', 'side']);
+  useTempDir('commit-sentinel-merge-', async (path) => {
+    dir = path;
+    await initRepo(dir);
+    await commitMergeHistory(dir);
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('listCommitsInRange excludes merge commits', async () => {
     const shas = await listCommitsInRange('HEAD~2..HEAD');
     assert.equal(shas.length, 2);
 
-    const { stdout: mergeSha } = await execFileAsync('git', ['rev-parse', 'HEAD']);
+    const { stdout: mergeSha } = await gitIn(dir, ['rev-parse', 'HEAD']);
     assert.ok(!shas.includes(mergeSha.trim()), 'merge commit must not appear in the range');
 
     const headers = await Promise.all(
@@ -448,11 +413,10 @@ describe('merge commits in ranges', () => {
 describe('inspectHistory', () => {
   describe('with a full clone', () => {
     let dir: string;
-    let previousCwd: string;
 
-    beforeEach(async () => {
-      previousCwd = process.cwd();
-      dir = await createFixtureRepo('commit-sentinel-inspect-', [
+    useTempDir('commit-sentinel-inspect-', async (path) => {
+      dir = path;
+      await initRepo(dir, [
         'chore: bootstrap fixture',
         'feat: second change',
         'fix: third change',
@@ -460,24 +424,18 @@ describe('inspectHistory', () => {
       process.chdir(dir);
     });
 
-    afterEach(async () => {
-      process.chdir(previousCwd);
-      await rm(dir, { recursive: true, force: true });
-    });
-
     it('returns complete when the whole range is present', async () => {
       assert.equal(await inspectHistory('HEAD~2'), 'complete');
     });
 
     it('returns complete when the range contains a real root commit', async () => {
-      const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
+      const git = (args: string[]) => gitIn(dir, args);
       // An orphan branch carries a real root commit — parentless by nature,
       // not because a shallow clone cut its history.
       await git(['checkout', '-q', '--orphan', 'unrelated']);
       await commitIn(dir, 'feat: unrelated history');
       await git(['checkout', '-q', 'main']);
-      await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'merge', '--no-ff', '--no-edit', '--allow-unrelated-histories', 'unrelated']);
+      await git(['merge', '--no-ff', '--no-edit', '--allow-unrelated-histories', 'unrelated']);
       // The range holds the merge and the orphan root commit; only a shallow
       // clone may read a parentless commit in the range as cut history.
       assert.equal(await inspectHistory('HEAD^1'), 'complete');
@@ -498,27 +456,18 @@ describe('inspectHistory', () => {
 
   describe('with a range of only a merge commit', () => {
     let dir: string;
-    let previousCwd: string;
 
-    beforeEach(async () => {
-      previousCwd = process.cwd();
-      dir = await mkdtemp(join(tmpdir(), 'commit-sentinel-inspect-merge-'));
-      const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
+    useTempDir('commit-sentinel-inspect-merge-', async (path) => {
+      dir = path;
+      const git = (args: string[]) => gitIn(dir, args);
       // main: A; side: A -- B; merged back while main is still at A, so the
       // range side..HEAD contains the merge commit M and nothing else.
-      await git(['init', '-q', '-b', 'main']);
-      await commitIn(dir, 'chore: base');
+      await initRepo(dir, ['chore: base']);
       await git(['checkout', '-q', '-b', 'side']);
       await commitIn(dir, 'feat: side work');
       await git(['checkout', '-q', 'main']);
-      await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'merge', '--no-ff', '--no-edit', 'side']);
+      await git(['merge', '--no-ff', '--no-edit', 'side']);
       process.chdir(dir);
-    });
-
-    afterEach(async () => {
-      process.chdir(previousCwd);
-      await rm(dir, { recursive: true, force: true });
     });
 
     it('returns complete — merge commits count as commits of the range', async () => {
@@ -542,18 +491,11 @@ describe('inspectHistory', () => {
 
   describe('with a shallow clone', () => {
     let root: string;
-    let previousCwd: string;
 
-    const git = (args: string[], cwd: string) => execFileAsync('git', args, { cwd, env: gitEnv });
+    const git = (args: string[], cwd: string) => gitIn(cwd, args);
 
-    beforeEach(async () => {
-      previousCwd = process.cwd();
-      root = await mkdtemp(join(tmpdir(), 'commit-sentinel-inspect-shallow-'));
-    });
-
-    afterEach(async () => {
-      process.chdir(previousCwd);
-      await rm(root, { recursive: true, force: true });
+    useTempDir('commit-sentinel-inspect-shallow-', (path) => {
+      root = path;
     });
 
     /** Clone only `main` of `origin`, with the history cut to `depth` commits. */
@@ -598,8 +540,7 @@ describe('inspectHistory', () => {
         await commitIn(origin, message);
       }
       await git(['checkout', '-q', 'main'], origin);
-      await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-        'merge', '--no-ff', '--no-edit', 'side'], origin);
+      await git(['merge', '--no-ff', '--no-edit', 'side'], origin);
       // Depth 3 from the merge keeps the merge, its two parents and one more
       // generation: the base (the first parent) is present, but the side
       // branch is cut inside the range — git lists only part of it silently.

@@ -1,45 +1,38 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
+import type { GitMeta } from '../../../src/git.ts';
 import { authorEmailRule } from '../../../src/rules/author-email.ts';
+import type { PatternOptions } from '../../../src/rules/pattern.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-const commit = parseCommit('feat: add login');
+const run = (git: GitMeta | null, options: PatternOptions) =>
+  checkMessage(authorEmailRule, 'feat: add login', options, git);
 
 describe('author-email rule', () => {
   it('returns empty when git is null', () => {
-    const problems = authorEmailRule.validate({
-      commit,
-      git: null,
-      options: { pattern: '^.+@company\\.com$' },
-    });
+    const problems = run(null, { pattern: '^.+@company\\.com$' });
     assert.equal(problems.length, 0);
   });
 
   it('accepts email matching pattern', () => {
-    const problems = authorEmailRule.validate({
-      commit,
-      git: { authorEmail: 'user@company.com', signed: false },
-      options: { pattern: '^.+@company\\.com$' },
-    });
+    const problems = run(
+      { authorEmail: 'user@company.com', signed: false },
+      { pattern: '^.+@company\\.com$' },
+    );
     assert.equal(problems.length, 0);
   });
 
   it('rejects email not matching pattern', () => {
-    const problems = authorEmailRule.validate({
-      commit,
-      git: { authorEmail: 'user@gmail.com', signed: false },
-      options: { pattern: '^.+@company\\.com$' },
-    });
+    const problems = run(
+      { authorEmail: 'user@gmail.com', signed: false },
+      { pattern: '^.+@company\\.com$' },
+    );
     assert.equal(problems.length, 1);
     assert.match(problems[0]!.message, /does not match pattern/);
   });
 
   it('reports an invalid regex as a problem instead of throwing', () => {
-    const problems = authorEmailRule.validate({
-      commit,
-      git: { authorEmail: 'user@company.com', signed: false },
-      options: { pattern: '(' },
-    });
+    const problems = run({ authorEmail: 'user@company.com', signed: false }, { pattern: '(' });
     assert.equal(problems.length, 1);
     assert.match(problems[0]!.message, /Invalid author-email pattern/);
   });

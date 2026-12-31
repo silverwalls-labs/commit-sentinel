@@ -1,16 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { typeEnumRule } from '../../../src/rules/type-enum.ts';
 import { valid, invalid } from '../../fixtures/messages.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string, allowed: string[]) {
-  return typeEnumRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: { allowed },
-  });
-}
+const run = (message: string, allowed: string[]) => checkMessage(typeEnumRule, message, { allowed });
 
 describe('type-enum rule', () => {
   it('accepts allowed type', () => {

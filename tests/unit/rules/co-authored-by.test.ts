@@ -1,16 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { coAuthoredByRule } from '../../../src/rules/co-authored-by.ts';
 import { signedOffByRule } from '../../../src/rules/signed-off-by.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string) {
-  return coAuthoredByRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: {},
-  });
-}
+const run = (message: string) => checkMessage(coAuthoredByRule, message);
 
 describe('co-authored-by rule', () => {
   describe('accepts', () => {
@@ -208,11 +202,7 @@ describe('co-authored-by rule', () => {
 
     it('signed-off-by rejects it in under a second', () => {
       const start = performance.now();
-      const problems = signedOffByRule.validate({
-        commit: parseCommit(`feat: x\n\nSigned-off-by: ${hostile}`),
-        git: null,
-        options: {},
-      });
+      const problems = checkMessage(signedOffByRule, `feat: x\n\nSigned-off-by: ${hostile}`);
       const elapsed = performance.now() - start;
       assert.equal(problems.length, 1);
       assert.ok(elapsed < 1000, `took ${elapsed}ms`);

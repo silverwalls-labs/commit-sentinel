@@ -1,53 +1,43 @@
 import { strict as assert } from 'node:assert';
-import { execFile } from 'node:child_process';
-import { rm, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { beforeEach, describe, it } from 'node:test';
 import { run } from '../../src/cli.ts';
 import { agentWarnConfigSource } from '../fixtures/configs.ts';
 import { CI_VARS, clearCiEnv } from '../helpers/ci-env.ts';
-import { createFixtureRepo } from '../helpers/fixture-repo.ts';
-import { gitEnv } from '../helpers/git-env.ts';
+import { saveEnv } from '../helpers/env.ts';
+import { gitIn, initRepo } from '../helpers/fixture-repo.ts';
+import { useTempDir } from '../helpers/temp-dir.ts';
 
 // Start from an environment without CI variables; each test adds exactly the
 // ones it needs, so a GitLab test never sees GitHub's variables on a GitHub
 // runner.
 clearCiEnv();
 
-const execFileAsync = promisify(execFile);
-
 /**
  * Run `fn` with exactly these CI variables set — every other CI variable is
  * deleted first — and restore `process.env` afterwards.
  */
 async function withCiEnv(vars: Record<string, string>, fn: () => Promise<void>): Promise<void> {
-  const saved = new Map<string, string | undefined>();
-  for (const name of CI_VARS) {
-    saved.set(name, process.env[name]);
-    delete process.env[name];
-  }
+  const restore = saveEnv(CI_VARS);
+  for (const name of CI_VARS) delete process.env[name];
   Object.assign(process.env, vars);
   try {
     await fn();
   } finally {
-    for (const [name, value] of saved) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
+    restore();
   }
 }
 
 describe('CLI run() CI pull request detection', () => {
   let dir: string;
-  let previousCwd: string;
   let baseSha: string;
 
-  const git = (args: string[]) => execFileAsync('git', args, { cwd: dir, env: gitEnv });
+  const git = (args: string[]) => gitIn(dir, args);
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    dir = await createFixtureRepo('commit-sentinel-ci-', [
+  useTempDir('commit-sentinel-ci-', async (path) => {
+    dir = path;
+    await initRepo(dir, [
       'chore: bootstrap fixture',
       'feat: base work',
       'feat: pr one',
@@ -60,11 +50,6 @@ describe('CLI run() CI pull request detection', () => {
     baseSha = (await git(['rev-parse', 'HEAD~3'])).stdout.trim();
     await git(['update-ref', 'refs/remotes/origin/main', baseSha]);
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('checks the pull request commits on GitHub Actions', async () => {

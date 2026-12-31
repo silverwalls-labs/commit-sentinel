@@ -1,15 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { scopeEnumRule } from '../../../src/rules/scope-enum.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string, allowed: string[]) {
-  return scopeEnumRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: { allowed },
-  });
-}
+const run = (message: string, allowed: string[]) => checkMessage(scopeEnumRule, message, { allowed });
 
 describe('scope-enum rule', () => {
   it('accepts allowed scope', () => {

@@ -2,30 +2,15 @@ import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { formatJsonReports } from '../../../src/formatters/json.ts';
 import { formatSarifReports } from '../../../src/formatters/sarif.ts';
-import { parseCommit } from '../../../src/parser.ts';
-import type { ValidationReport } from '../../../src/runner.ts';
 import { VERSION } from '../../../src/version.ts';
-
-function report(header: string): ValidationReport {
-  return {
-    valid: false,
-    commit: parseCommit(header),
-    results: [
-      {
-        ruleName: 'format',
-        severity: 'error',
-        problems: [{ message: 'Bad format.' }],
-      },
-    ],
-    errorCount: 1,
-    warningCount: 0,
-    skippedGitRules: [],
-  };
-}
+import { makeReport, ruleResult } from '../../helpers/report.ts';
 
 describe('formatJsonReports', () => {
   it('serializes a list of reports as one JSON array', () => {
-    const reports = [report('feat: one'), report('feat: two')];
+    const reports = [
+      makeReport('feat: one', [ruleResult('format', 'error', 'Bad format.')]),
+      makeReport('feat: two', [ruleResult('format', 'error', 'Bad format.')]),
+    ];
     assert.equal(formatJsonReports(reports), `${JSON.stringify(reports, null, 2)}\n`);
   });
 

@@ -1,15 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { scopeCaseRule } from '../../../src/rules/scope-case.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string, caseOption?: 'lower' | 'upper') {
-  return scopeCaseRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: caseOption === undefined ? {} : { case: caseOption },
-  });
-}
+const run = (message: string, caseOption?: 'lower' | 'upper') =>
+  checkMessage(scopeCaseRule, message, caseOption === undefined ? {} : { case: caseOption });
 
 describe('scope-case rule', () => {
   it('accepts a lowercase scope with lower case', () => {

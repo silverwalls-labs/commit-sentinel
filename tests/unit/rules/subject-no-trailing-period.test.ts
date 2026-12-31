@@ -1,15 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { subjectNoTrailingPeriodRule } from '../../../src/rules/subject-no-trailing-period.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string) {
-  return subjectNoTrailingPeriodRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: {},
-  });
-}
+const run = (message: string) => checkMessage(subjectNoTrailingPeriodRule, message);
 
 describe('subject-no-trailing-period rule', () => {
   it('accepts subject without a trailing period', () => {

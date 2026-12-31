@@ -1,15 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { bodyMinLengthRule } from '../../../src/rules/body-min-length.ts';
+import { checkMessage, describeLimitOption } from '../../helpers/rule.ts';
 
-function run(message: string, min: number) {
-  return bodyMinLengthRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: { min },
-  });
-}
+const run = (message: string, min: number) => checkMessage(bodyMinLengthRule, message, { min });
 
 describe('body-min-length rule', () => {
   it('accepts body meeting the minimum', () => {
@@ -31,30 +25,5 @@ describe('body-min-length rule', () => {
     assert.equal(run('feat: add login', 20).length, 0);
   });
 
-  describe('validateOptions', () => {
-    it('returns empty for valid options', () => {
-      assert.equal(bodyMinLengthRule.validateOptions!({ min: 20 }).length, 0);
-    });
-
-    it('returns empty for default options', () => {
-      assert.equal(bodyMinLengthRule.validateOptions!({}).length, 0);
-    });
-
-    it('reports non-integer min', () => {
-      const problems = bodyMinLengthRule.validateOptions!({ min: 3.5 });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /non-negative integer/);
-    });
-
-    it('reports negative min', () => {
-      const problems = bodyMinLengthRule.validateOptions!({ min: -1 });
-      assert.equal(problems.length, 1);
-    });
-
-    it('reports string min', () => {
-      const problems = bodyMinLengthRule.validateOptions!({ min: 'ten' as unknown as number });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /non-negative integer/);
-    });
-  });
+  describeLimitOption(bodyMinLengthRule, 'min', { valid: [20], invalid: [3.5, -1, 'ten'] });
 });

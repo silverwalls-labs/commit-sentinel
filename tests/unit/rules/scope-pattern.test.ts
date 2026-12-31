@@ -1,15 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { scopePatternRule } from '../../../src/rules/scope-pattern.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string, pattern?: string) {
-  return scopePatternRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: pattern === undefined ? {} : { pattern },
-  });
-}
+const run = (message: string, pattern?: string) =>
+  checkMessage(scopePatternRule, message, pattern === undefined ? {} : { pattern });
 
 describe('scope-pattern rule', () => {
   it('accepts a scope matching the pattern', () => {

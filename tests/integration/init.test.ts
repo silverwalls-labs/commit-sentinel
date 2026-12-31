@@ -1,10 +1,10 @@
 import { strict as assert } from 'node:assert';
-import { access, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { beforeEach, describe, it } from 'node:test';
 import { createConfigFile } from '../../src/init.ts';
 import { loadConfig } from '../../src/config/loader.ts';
+import { entryExists, hasAbove, useTempDir } from '../helpers/temp-dir.ts';
 
 const CONFIG_FILE = 'commit-sentinel.config.ts';
 
@@ -27,43 +27,12 @@ ${statement}
 `;
 }
 
-/** Whether any entry exists at `path` (plain existence, any kind). */
-async function entryExists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether any directory at or above `startDir` contains an entry named
- * `name`. Independent oracle for fixtures under the host's tmpdir: what lies
- * above them depends on the machine.
- */
-async function hasAbove(startDir: string, name: string): Promise<boolean> {
-  for (let dir = startDir; ; ) {
-    if (await entryExists(join(dir, name))) return true;
-    const parent = dirname(dir);
-    if (parent === dir) return false;
-    dir = parent;
-  }
-}
-
 describe('createConfigFile', () => {
   let root: string;
   let cwd: string;
-  let previousCwd: string;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    root = await mkdtemp(join(tmpdir(), 'commit-sentinel-init-'));
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(root, { recursive: true, force: true });
+  useTempDir('commit-sentinel-init-', (path) => {
+    root = path;
   });
 
   /**
@@ -78,6 +47,15 @@ describe('createConfigFile', () => {
     }
     await mkdir(join(dir, '.git'), { recursive: true });
     process.chdir(dir);
+    cwd = process.cwd();
+  }
+
+  /** Create `root/child` with a package.json of type module, enter it and remember the resolved cwd. */
+  async function enterChild(): Promise<void> {
+    const child = join(root, 'child');
+    await mkdir(child);
+    await writeFile(join(child, 'package.json'), JSON.stringify({ type: 'module' }));
+    process.chdir(child);
     cwd = process.cwd();
   }
 
@@ -195,11 +173,7 @@ describe('createConfigFile', () => {
         content = `export default { extends: 'conventional' };\n`;
         await writeFile(join(root, CONFIG_FILE), content);
         await mkdir(join(root, '.git'));
-        const child = join(root, 'child');
-        await mkdir(child);
-        await writeFile(join(child, 'package.json'), JSON.stringify({ type: 'module' }));
-        process.chdir(child);
-        cwd = process.cwd();
+        await enterChild();
       });
 
       it('refuses, leaving the parent config byte-identical and the child clean', async () => {
@@ -226,11 +200,7 @@ describe('createConfigFile', () => {
         // No .git anywhere from the child up: the ancestor config is ignored.
         parentContent = `export default { extends: 'conventional' };\n`;
         await writeFile(join(root, CONFIG_FILE), parentContent);
-        const child = join(root, 'child');
-        await mkdir(child);
-        await writeFile(join(child, 'package.json'), JSON.stringify({ type: 'module' }));
-        process.chdir(child);
-        cwd = process.cwd();
+        await enterChild();
       });
 
       it('allows writing', async (t) => {
@@ -288,11 +258,7 @@ describe('createConfigFile', () => {
       // search still reads the parent's broken one.
       await writeFile(join(root, 'package.json'), '{ not json');
       await mkdir(join(root, '.git'));
-      const child = join(root, 'child');
-      await mkdir(child);
-      await writeFile(join(child, 'package.json'), JSON.stringify({ type: 'module' }));
-      process.chdir(child);
-      cwd = process.cwd();
+      await enterChild();
     });
 
     it('fails with Cannot read and writes nothing', async () => {

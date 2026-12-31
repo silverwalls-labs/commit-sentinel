@@ -1,15 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { subjectMaxLengthRule } from '../../../src/rules/subject-max-length.ts';
+import { checkMessage, describeLimitOption } from '../../helpers/rule.ts';
 
-function run(message: string, max: number) {
-  return subjectMaxLengthRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: { max },
-  });
-}
+const run = (message: string, max: number) => checkMessage(subjectMaxLengthRule, message, { max });
 
 describe('subject-max-length rule', () => {
   it('accepts subject within limit', () => {
@@ -32,36 +26,5 @@ describe('subject-max-length rule', () => {
     assert.equal(run('bad message', 72).length, 0);
   });
 
-  describe('validateOptions', () => {
-    it('returns empty for valid options', () => {
-      assert.equal(subjectMaxLengthRule.validateOptions!({ max: 72 }).length, 0);
-    });
-
-    it('returns empty for default options', () => {
-      assert.equal(subjectMaxLengthRule.validateOptions!({}).length, 0);
-    });
-
-    it('reports non-integer max', () => {
-      const problems = subjectMaxLengthRule.validateOptions!({ max: 3.5 });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-
-    it('reports negative max', () => {
-      const problems = subjectMaxLengthRule.validateOptions!({ max: -1 });
-      assert.equal(problems.length, 1);
-    });
-
-    it('reports zero max', () => {
-      const problems = subjectMaxLengthRule.validateOptions!({ max: 0 });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-
-    it('reports string max', () => {
-      const problems = subjectMaxLengthRule.validateOptions!({ max: 'ten' as unknown as number });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-  });
+  describeLimitOption(subjectMaxLengthRule, 'max', { valid: [72], invalid: [3.5, -1, 0, 'ten'] });
 });

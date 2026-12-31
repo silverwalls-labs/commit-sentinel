@@ -1,8 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { maxCommitsRule } from '../../../src/rules/max-commits.ts';
 import { fakeCommits } from '../../fixtures/range-rules.ts';
+import { checkMessage, describeLimitOption } from '../../helpers/rule.ts';
 
 function run(commitCount: number, max?: number) {
   return maxCommitsRule.checkRange!({
@@ -42,11 +42,7 @@ describe('max-commits rule', () => {
   });
 
   it('validate() is a no-op for single commits', () => {
-    const problems = maxCommitsRule.validate({
-      commit: parseCommit('feat: add login'),
-      git: null,
-      options: {},
-    });
+    const problems = checkMessage(maxCommitsRule, 'feat: add login');
     assert.equal(problems.length, 0);
   });
 
@@ -56,36 +52,5 @@ describe('max-commits rule', () => {
     assert.equal(maxCommitsRule.meta.defaultSeverity, 'error');
   });
 
-  describe('validateOptions', () => {
-    it('returns empty for valid options', () => {
-      assert.equal(maxCommitsRule.validateOptions!({ max: 5 }).length, 0);
-    });
-
-    it('returns empty for default options', () => {
-      assert.equal(maxCommitsRule.validateOptions!({}).length, 0);
-    });
-
-    it('reports non-integer max', () => {
-      const problems = maxCommitsRule.validateOptions!({ max: 2.5 });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-
-    it('reports negative max', () => {
-      const problems = maxCommitsRule.validateOptions!({ max: -1 });
-      assert.equal(problems.length, 1);
-    });
-
-    it('reports zero max', () => {
-      const problems = maxCommitsRule.validateOptions!({ max: 0 });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-
-    it('reports string max', () => {
-      const problems = maxCommitsRule.validateOptions!({ max: '5' as unknown as number });
-      assert.equal(problems.length, 1);
-      assert.match(problems[0]!.message, /positive integer/);
-    });
-  });
+  describeLimitOption(maxCommitsRule, 'max', { valid: [5], invalid: [2.5, -1, 0, '5'] });
 });

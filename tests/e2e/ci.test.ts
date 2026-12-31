@@ -1,22 +1,16 @@
 import { strict as assert } from 'node:assert';
-import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import { runCli } from '../helpers/spawn.ts';
 import { clearCiEnv } from '../helpers/ci-env.ts';
-import { commitIn } from '../helpers/fixture-repo.ts';
-import { gitEnv } from '../helpers/git-env.ts';
+import { commitIn, gitIn } from '../helpers/fixture-repo.ts';
+import { useTempDir } from '../helpers/temp-dir.ts';
 
 // Start from an environment without CI variables; the tests add exactly the
 // ones the spawned CLI needs.
 clearCiEnv();
 
-const execFileAsync = promisify(execFile);
-
-const git = (args: string[], cwd: string) => execFileAsync('git', args, { cwd, env: gitEnv });
+const git = (args: string[], cwd: string) => gitIn(cwd, args);
 
 /**
  * Origin repository laid out like GitHub has it for a pull request: `main`
@@ -36,8 +30,7 @@ async function buildOrigin(root: string): Promise<string> {
   await commitIn(origin, 'wip not conventional');
   // The merge commit, created from the current tip of the base branch.
   await git(['checkout', '-q', '--detach', 'main'], origin);
-  await git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com',
-    'merge', '--no-ff', '--no-edit', 'pr'], origin);
+  await git(['merge', '--no-ff', '--no-edit', 'pr'], origin);
   await git(['update-ref', 'refs/pull/7/merge', 'HEAD'], origin);
   await git(['checkout', '-q', 'main'], origin);
   return origin;
@@ -65,7 +58,6 @@ async function shallowClone(root: string, origin: string): Promise<string> {
 
 describe('CLI e2e CI pull request detection', () => {
   let root: string;
-  let previousCwd: string;
   let origin: string;
 
   const githubEnv = (): Record<string, string> => ({
@@ -74,15 +66,9 @@ describe('CLI e2e CI pull request detection', () => {
     GITHUB_BASE_REF: 'main',
   });
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    root = await mkdtemp(join(tmpdir(), 'commit-sentinel-e2e-ci-'));
+  useTempDir('commit-sentinel-e2e-ci-', async (path) => {
+    root = path;
     origin = await buildOrigin(root);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    await rm(root, { recursive: true, force: true });
   });
 
   it('checks only the pull request commits with the full history', async () => {

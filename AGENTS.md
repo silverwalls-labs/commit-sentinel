@@ -50,7 +50,19 @@ Tests live in `tests/` (plural) and are organized into 5 categories:
 | **e2e** | `tests/e2e/` | Spawn the real binary — child process, real git operations |
 | **fuzz** | `tests/fuzz/` | Property-based tests — `fast-check`, structural invariants |
 
-Shared utilities: `tests/helpers/spawn.ts` (runCli helper), `tests/fixtures/messages.ts` (reusable test data)
+Shared utilities in `tests/helpers/`:
+
+- `spawn.ts`: spawn the CLI (runCli) or a node script, capture exit code and output
+- `temp-dir.ts`: a temp directory per test, cleaned up afterwards; imports only `node:` (it will move out with `src/config-file/`)
+- `env.ts`: remember, clean and restore environment variables (the color variables) around each test
+- `ci-env.ts`: the CI variables the detection reads, and clearing them
+- `git-env.ts`: isolated git environments (hooks enabled or disabled) and per-test isolation of `process.env`
+- `fixture-repo.ts`: run git in a directory; repository fixtures — init, commits, a merge history
+- `index-url.ts`: the `file://` URL of the package entry point, for config files in temp directories
+- `report.ts`: hand-built validation reports and rule results for the formatter tests
+- `rule.ts`: check a rule against a message; the shared option tests for max/min rules
+
+plus `tests/fixtures/messages.ts` (reusable test data)
 
 ## Scripts
 

@@ -1,41 +1,18 @@
 import { strict as assert } from 'node:assert';
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { join, resolve } from 'node:path';
+import { describe, it } from 'node:test';
 import {
   type LoadConfigFileOptions,
   findConfigFile,
   loadConfigFile,
   usesEsModuleSyntax,
 } from '../../src/config-file/index.ts';
+import { hasAbove, useTempDir } from '../helpers/temp-dir.ts';
 
 /** Another tool name, to prove nothing in the folder is tied to commit-sentinel. */
 const NAME = 'my-tool';
-
-/** Whether any entry exists at `path` (plain existence, any kind). */
-async function entryExists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether any directory at or above `startDir` contains a `.git` entry.
- * Independent oracle for tests whose fixture lives under the host's
- * tmpdir: whether a stray `.git` exists above it depends on the machine.
- */
-async function hasGitAbove(startDir: string): Promise<boolean> {
-  for (let d = startDir; ; ) {
-    if (await entryExists(join(d, '.git'))) return true;
-    const parent = dirname(d);
-    if (parent === d) return false;
-    d = parent;
-  }
-}
 
 /**
  * Asserts that loading with `options` rejects with a message starting with
@@ -58,14 +35,10 @@ async function rejectsWithMessageStart(
 describe('config-file', () => {
   let dir: string;
 
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'config-file-'));
+  useTempDir('config-file-', async (path) => {
+    dir = path;
     // Pin the walk boundary so tests never escape the fixture into the host filesystem.
     await mkdir(join(dir, '.git'));
-  });
-
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
   });
 
   describe('the four places', () => {
@@ -245,7 +218,7 @@ describe('config-file', () => {
         const child = join(outside, 'child');
         await mkdir(child);
 
-        if (await hasGitAbove(outside)) {
+        if (await hasAbove(outside, '.git')) {
           // Host .git above the fixture: the parent directories count, so the
           // broken package.json is really searched and fails.
           await rejectsWithMessageStart({ name: NAME, cwd: child }, `Cannot read ${pkgPath}: `);

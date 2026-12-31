@@ -1,6 +1,8 @@
 import { access, constants } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
+import { afterEach, beforeEach } from 'node:test';
 import { CI_VARS } from './ci-env.ts';
+import { saveEnv } from './env.ts';
 
 /**
  * Variables that point git at a repository or feed it configuration from the
@@ -34,14 +36,22 @@ function isolatedEnv(): Record<string, string> {
  * Isolated Git environment for tests that need git's own hooks directory, so
  * a `commit-msg` hook can be installed and run. Must not be used where hooks
  * have to stay disabled — that is `gitEnv`.
+ *
+ * Carries the fixed test identity (user.name/user.email) as configuration:
+ * the `GIT_AUTHOR_NAME` & co. environment variables still win over it, so
+ * fixtures with distinct identities keep working.
  */
 export const hookEnv: Record<string, string> = {
   ...isolatedEnv(),
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_COUNT: '3',
   GIT_CONFIG_KEY_0: 'commit.gpgsign',
   GIT_CONFIG_VALUE_0: 'false',
+  GIT_CONFIG_KEY_1: 'user.name',
+  GIT_CONFIG_VALUE_1: 'Test',
+  GIT_CONFIG_KEY_2: 'user.email',
+  GIT_CONFIG_VALUE_2: 'test@example.com',
 };
 
 /**
@@ -53,9 +63,9 @@ export const hookEnv: Record<string, string> = {
  */
 export const gitEnv: Record<string, string> = {
   ...hookEnv,
-  GIT_CONFIG_COUNT: '2',
-  GIT_CONFIG_KEY_1: 'core.hooksPath',
-  GIT_CONFIG_VALUE_1: '/dev/null',
+  GIT_CONFIG_COUNT: '4',
+  GIT_CONFIG_KEY_3: 'core.hooksPath',
+  GIT_CONFIG_VALUE_3: '/dev/null',
 };
 
 /**
@@ -66,28 +76,37 @@ export const gitEnv: Record<string, string> = {
  * English messages). Call it before the first git command. Returns a function
  * that restores every touched variable exactly — unset ones included.
  */
-export function isolateGit(): () => void {
-  const names = [
+function isolateGit(): () => void {
+  const restore = saveEnv([
     ...GIT_REPO_VARS,
     'GIT_CONFIG_COUNT',
     'GIT_CONFIG_NOSYSTEM',
     'GIT_CONFIG_GLOBAL',
     'LC_ALL',
-  ];
-  const saved = new Map<string, string | undefined>();
-  for (const name of names) {
-    saved.set(name, process.env[name]);
-    delete process.env[name];
-  }
+  ]);
+  for (const name of [...GIT_REPO_VARS, 'GIT_CONFIG_COUNT']) delete process.env[name];
   process.env.GIT_CONFIG_NOSYSTEM = '1';
   process.env.GIT_CONFIG_GLOBAL = '/dev/null';
   process.env.LC_ALL = 'C';
-  return () => {
-    for (const [name, value] of saved) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
-  };
+  return restore;
+}
+
+/**
+ * Isolate `process.env` before each test of the current `describe` and
+ * restore it after each test. Call it before `useTempDir` when the setup runs
+ * git: hooks run in the order they are registered, so the isolation must be
+ * in place before the setup's first git command.
+ */
+export function useIsolatedGit(): void {
+  let restore: (() => void) | undefined;
+  beforeEach(() => {
+    restore = isolateGit();
+  });
+  afterEach(() => {
+    const saved = restore;
+    restore = undefined;
+    saved?.();
+  });
 }
 
 /**

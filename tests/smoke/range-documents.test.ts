@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
-import { rm, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import { run } from '../../src/cli.ts';
 import { loadConfig } from '../../src/config/loader.ts';
 import { sarifFormatter } from '../../src/formatters/sarif.ts';
@@ -9,32 +9,25 @@ import { readCommitsInRange } from '../../src/git.ts';
 import { validate } from '../../src/runner.ts';
 import { VERSION } from '../../src/version.ts';
 import { clearCiEnv } from '../helpers/ci-env.ts';
-import { createFixtureRepo } from '../helpers/fixture-repo.ts';
-import { isolateGit } from '../helpers/git-env.ts';
+import { initRepo } from '../helpers/fixture-repo.ts';
+import { useIsolatedGit } from '../helpers/git-env.ts';
+import { useTempDir } from '../helpers/temp-dir.ts';
 
 // Ambient CI variables would change what a plain run() checks.
 clearCiEnv();
 
 describe('CLI range documents', () => {
   let dir: string;
-  let previousCwd: string;
-  let restoreGit: () => void;
 
-  beforeEach(async () => {
-    previousCwd = process.cwd();
-    restoreGit = isolateGit();
-    dir = await createFixtureRepo('commit-sentinel-range-doc-', [
+  useIsolatedGit();
+  useTempDir('commit-sentinel-range-doc-', async (path) => {
+    dir = path;
+    await initRepo(dir, [
       'chore: bootstrap fixture',
       'feat: first change',
       'feat: second change',
     ]);
     process.chdir(dir);
-  });
-
-  afterEach(async () => {
-    process.chdir(previousCwd);
-    restoreGit();
-    await rm(dir, { recursive: true, force: true });
   });
 
   it('prints exactly an empty JSON array for an empty range', async () => {

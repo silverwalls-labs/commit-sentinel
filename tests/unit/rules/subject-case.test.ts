@@ -1,15 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { parseCommit } from '../../../src/parser.ts';
 import { subjectCaseRule } from '../../../src/rules/subject-case.ts';
+import { checkMessage } from '../../helpers/rule.ts';
 
-function run(message: string, caseOption: 'lower' | 'sentence' | 'upper') {
-  return subjectCaseRule.validate({
-    commit: parseCommit(message),
-    git: null,
-    options: { case: caseOption },
-  });
-}
+const run = (message: string, caseOption: 'lower' | 'sentence' | 'upper') =>
+  checkMessage(subjectCaseRule, message, { case: caseOption });
 
 describe('subject-case rule', () => {
   it('accepts lowercase start with lower case', () => {
@@ -52,20 +47,12 @@ describe('subject-case rule', () => {
   });
 
   it('returns empty for unknown case option', () => {
-    const problems = subjectCaseRule.validate({
-      commit: parseCommit('feat: add login'),
-      git: null,
-      options: { case: 'unknown' as 'lower' },
-    });
+    const problems = checkMessage(subjectCaseRule, 'feat: add login', { case: 'unknown' as 'lower' });
     assert.equal(problems.length, 0);
   });
 
   it('uses lower as default when no case option provided', () => {
-    const problems = subjectCaseRule.validate({
-      commit: parseCommit('feat: Add login'),
-      git: null,
-      options: {},
-    });
+    const problems = checkMessage(subjectCaseRule, 'feat: Add login');
     assert.equal(problems.length, 1);
   });
 
