@@ -5,8 +5,7 @@
     "allowImportingTsExtensions": false,
     "rewriteRelativeImportExtensions": true,
     "outDir": "dist",
-    "declaration": true,
-    "sourceMap": true
+    "declaration": true
   },
   "include": ["index.ts", "src/**/*.ts"],
   "exclude": ["test/**/*", "dist/**/*"]
