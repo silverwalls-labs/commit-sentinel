@@ -192,6 +192,30 @@ describe('sarifFormatter', () => {
   });
 });
 
+describe('sarifFormatter pr-body reports', () => {
+  it('labels the location as the pull request description', () => {
+    const output = sarifFormatter.format({
+      valid: false,
+      commit: parseCommit('# Add login'),
+      kind: 'pr-body',
+      results: [
+        {
+          ruleName: 'agent-attribution',
+          severity: 'error',
+          problems: [{ message: 'Found Claude Code attribution marker.' }],
+        },
+      ],
+      errorCount: 1,
+      warningCount: 0,
+      skippedGitRules: [],
+    });
+    const sarif = JSON.parse(output);
+    const result = sarif.runs[0].results[0];
+    assert.equal(result.ruleId, 'agent-attribution');
+    assert.equal(result.locations[0].message.text, 'pull request description');
+  });
+});
+
 describe('sarifFormatter range reports', () => {
   it('includes the range in properties when the report carries one', () => {
     const output = sarifFormatter.format({

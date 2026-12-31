@@ -64,3 +64,39 @@ jobs:
 ```
 
 > **Note:** every preset enables the range-scoped `max-commits` rule at `error` (10 commits per validated range, 5 in hardened). Large PRs will fail the step above until you raise or disable it — e.g. `'max-commits': ['error', { max: 20 }]` or `'off'` in `commit-sentinel.config.ts`. See [rules.md](./rules.md).
+
+## Pull request descriptions
+
+`commit-sentinel --pr-body <text>` checks a pull request description for AI credit lines (the `agent-attribution` rule only — see [cli.md](./cli.md#pull-request-descriptions---pr-body-text)). **Prerequisite:** `agent-attribution` must be enabled; only the `hardened` preset enables it, and `--preset hardened` helps only without a config file, so enable it explicitly (module form: [Which form to use](./configuration.md#which-form-to-use)):
+
+```typescript
+// commit-sentinel.config.ts
+export default {
+  extends: 'strict',
+  rules: { 'agent-attribution': 'error' },
+};
+```
+
+`edited` runs the check again when the description is corrected; re-running the job would use the old text. Always pass the text through `env`, never directly in `run:`, where the PR author could use it to run commands.
+
+```yaml
+name: Check PR description
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  pr-body:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm install -g @silverwalls-labs/commit-sentinel
+      - env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: commit-sentinel --pr-body="$PR_BODY"
+```
+
+Local use: `commit-sentinel --pr-body="$(gh pr view 42 --json body --jq .body)"`.

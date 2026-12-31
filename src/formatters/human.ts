@@ -82,15 +82,21 @@ export const humanFormatter: Formatter = {
     const lines: string[] = [];
     // Synthetic range-level reports identify themselves by range, not header.
     const rangeLabel = report.range === undefined ? null : `commit range: ${sanitize(report.range)}`;
+    // PR-description reports name the description, not a commit header.
+    const prBody = report.kind === 'pr-body';
 
     if (report.valid && report.warningCount === 0) {
       // Defensive: the runner never produces a clean range report (it returns
       // null when no range rule fires), so the rangeLabel path below is
       // reachable only via direct formatter use with a hand-built report.
-      lines.push(
-        style('✔', 'green', color) +
-          ` Valid ${rangeLabel ?? `commit message: ${sanitize(report.commit.header)}`}`,
-      );
+      let validTarget = rangeLabel ?? `commit message: ${sanitize(report.commit.header)}`;
+      if (prBody) {
+        // An empty description is called out so a wrong CI variable name is visible.
+        validTarget = report.commit.raw.length === 0
+          ? 'pull request description (empty)'
+          : 'pull request description';
+      }
+      lines.push(style('✔', 'green', color) + ` Valid ${validTarget}`);
       if (report.skippedGitRules.length > 0) {
         lines.push(
           style('ℹ', 'blue', color) +
@@ -101,7 +107,7 @@ export const humanFormatter: Formatter = {
     }
 
     const header = report.commit.header.length > 0 ? sanitize(report.commit.header) : '<empty>';
-    const target = rangeLabel ?? `commit message: ${header}`;
+    const target = prBody ? 'pull request description' : (rangeLabel ?? `commit message: ${header}`);
     if (report.valid) {
       lines.push(style('✔', 'green', color) + ` Valid ${target}`);
     } else {

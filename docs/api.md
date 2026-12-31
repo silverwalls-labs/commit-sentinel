@@ -49,6 +49,8 @@ if (rangeReport) reports.push(rangeReport);
 
 The per-sha readers (`listCommitsInRange`, `readCommitMessage`, `readGitMetaOrNull`) remain exported for single-commit workflows.
 
+`validatePrBody(text, config)` validates a pull request description with only the `agent-attribution` rule — no ignore patterns, no git — and returns a report carrying `kind: "pr-body"`, valid with no results when the rule is off. `ValidationReport.kind` is `'range' | 'pr-body'` and stays absent on per-commit reports.
+
 ## Ignored commits
 
 Before any rule runs, `validate()` tests the message against the config's ignore list — git-generated messages (merge, revert/reapply, `fixup!`/`squash!`/`amend!`) short-circuit to a valid report carrying `ignored: true` and `ignoredBy: '<pattern name>'` (both fields are absent on reports that went through the rules):
