@@ -1,5 +1,21 @@
 # Integrations
 
+## Compose locally and validate in hooks or CI
+
+Run the [interactive wizard](./cli.md#interactive-commit-commit-sentinel-commit) from a terminal after staging your changes.
+
+```bash
+git add src/cli.ts
+commit-sentinel commit
+commit-sentinel --commit HEAD
+```
+
+The wizard uses the project's validation config and runs Git with the usual
+hooks enabled. Use `commit-sentinel commit --dry-run` to preview the message.
+Keep `commit-sentinel --file "$1"` in the `commit-msg` hook so it can check
+messages from any Git client without prompting. In CI, use `--base` or
+`--range` to check committed history, including metadata and range rules.
+
 ## Git hooks
 
 In a `commit-msg` hook the message file (`$1`, typically `.git/COMMIT_EDITMSG`) still contains git's `#` template comments — commit-sentinel strips them (and any scissors section) automatically when reading via `--file` or `--stdin`, so no pre-processing is needed. This also applies with `git commit -m`, where git keeps lines starting with `#` — see [Comment stripping](./cli.md#comment-stripping---file----stdin).

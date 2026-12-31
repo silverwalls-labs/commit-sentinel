@@ -3,6 +3,22 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
+/** Commit the staged changes, leaving normal Git hooks in place. */
+export async function commitMessage(path: string): Promise<{ stdout: string; stderr: string }> {
+  return execFileAsync('git', ['commit', '--file', path]);
+}
+
+/** Offer the configured identity only when both parts are available. */
+export async function readSignOff(): Promise<string> {
+  try {
+    const name = await execFileAsync('git', ['config', '--get', 'user.name']);
+    const email = await execFileAsync('git', ['config', '--get', 'user.email']);
+    return `${name.stdout.trim()} <${email.stdout.trim()}>`;
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Header and state outputs carry full raw commits and verifier output, which
  * is far larger than the messages alone (about 1 KB per signature).

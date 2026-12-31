@@ -19,6 +19,12 @@ npm install --save-dev @silverwalls-labs/commit-sentinel
 ## Quick Start
 
 ```bash
+# Compose a message for your staged changes, then confirm to commit
+commit-sentinel commit
+
+# Preview the message without committing
+commit-sentinel commit --dry-run
+
 # Validate the last commit (uses strict preset by default)
 commit-sentinel
 

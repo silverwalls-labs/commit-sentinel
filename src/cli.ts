@@ -13,18 +13,21 @@ import { sarifFormatter } from './formatters/sarif.ts';
 import type { Formatter, FormatOptions } from './formatters/types.ts';
 import { createConfigFile } from './init.ts';
 import { installHook, uninstallHook } from './hooks.ts';
+import { runWizard } from './wizard/index.ts';
 import { VERSION } from './version.ts';
 
 const HELP = `Usage: commit-sentinel [options]
        commit-sentinel init [--preset <name>]
        commit-sentinel hooks <install|uninstall>
+       commit-sentinel commit [--config <path>] [--dry-run] [--preset <name>]
 
-Validate git commit messages.
+Compose and validate git commit messages.
 
 Commands:
   init                       Create a commit-sentinel.config.ts in the current directory
   hooks install              Check commit messages with a git commit-msg hook
   hooks uninstall            Remove that hook
+  commit                     Compose a commit interactively (--dry-run prints it without committing)
 
 Options:
   -m, --message <message>    Validate a commit message string
@@ -43,6 +46,7 @@ Options:
   -v, --version              Show version number
 
 Examples:
+  commit-sentinel commit --dry-run
   commit-sentinel --message "feat: add login"
   commit-sentinel --file .git/COMMIT_EDITMSG
   commit-sentinel --commit HEAD
@@ -63,24 +67,31 @@ export interface RunResult {
 export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
   if (argv[0] === 'init') return runInit(argv.slice(1));
   if (argv[0] === 'hooks') return runHooks(argv.slice(1));
-  let parsed: ReturnType<typeof parseArgs>;
+  const wizard = argv[0] === 'commit';
+  const common = {
+    config: { type: 'string' },
+    preset: { type: 'string' },
+    help: { type: 'boolean', short: 'h', default: false },
+  } as const;
+  let parsed;
   try {
     parsed = parseArgs({
-      args: [...argv],
-      options: {
+      args: wizard ? argv.slice(1) : [...argv],
+      options: wizard ? {
+        ...common,
+        'dry-run': { type: 'boolean', default: false },
+      } : {
+        ...common,
         message: { type: 'string', short: 'm' },
         file: { type: 'string', short: 'F' },
         commit: { type: 'string', short: 'c' },
         stdin: { type: 'boolean', default: false },
         range: { type: 'string' },
         base: { type: 'string' },
-        config: { type: 'string' },
-        preset: { type: 'string' },
         json: { type: 'boolean', default: false },
         sarif: { type: 'boolean', default: false },
         'max-warnings': { type: 'string' },
         quiet: { type: 'boolean', default: false },
-        help: { type: 'boolean', short: 'h', default: false },
         version: { type: 'boolean', short: 'v', default: false },
       },
       strict: true,
@@ -95,6 +106,7 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
   }
 
   const values = parsed.values as {
+    'dry-run'?: boolean;
     message?: string;
     file?: string;
     commit?: string;
@@ -182,6 +194,10 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
     const notice = values.preset !== undefined && config.configPath !== undefined && !values.quiet
       ? `ℹ Ignored --preset ${values.preset}: using the config file ${config.configPath}.\n`
       : '';
+    if (wizard) {
+      const result = await runWizard(config, values['dry-run'] === true);
+      return { ...result, stderr: notice + result.stderr };
+    }
     const formatter = values.sarif
       ? sarifFormatter
       : values.json
@@ -220,9 +236,7 @@ export async function run(argv: ReadonlyArray<string>): Promise<RunResult> {
 
 /**
  * `commit-sentinel init [--preset <name>]` — write a starter config in the
- * current directory. Reached only when `init` is the first argument; `hooks`
- * is dispatched the same way, and every other invocation validates commits
- * exactly as before.
+ * current directory. Reached only when `init` is the first argument.
  */
 async function runInit(argv: ReadonlyArray<string>): Promise<RunResult> {
   let parsed: ReturnType<typeof parseArgs>;
