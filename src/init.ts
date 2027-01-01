@@ -24,32 +24,32 @@ const CONFIG_FILE = `${CONFIG_NAME}.config.ts`;
  * optional string `type`, or the target path already exists.
  */
 export async function createConfigFile(dir: string, presetName = 'strict'): Promise<string> {
-  // An unknown preset fails before anything touches the filesystem.
-  getPreset(presetName);
+	// An unknown preset fails before anything touches the filesystem.
+	getPreset(presetName);
 
-  const existing = await findConfigFile({ name: CONFIG_NAME, cwd: dir });
-  if (existing !== null) {
-    throw new Error(`A config file already applies here: ${existing}`);
-  }
+	const existing = await findConfigFile({ name: CONFIG_NAME, cwd: dir });
+	if (existing !== null) {
+		throw new Error(`A config file already applies here: ${existing}`);
+	}
 
-  const esModule = await usesEsModuleSyntax(dir);
-  const path = join(resolve(dir), CONFIG_FILE);
-  try {
-    await writeFile(path, configSource(presetName, esModule), { encoding: 'utf8', flag: 'wx' });
-  } catch (err) {
-    // `wx` also fails when something appeared at the path after the check
-    // above — a file, a directory, or a dangling symlink.
-    if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new Error(`Cannot create ${path}: something with that name already exists.`);
-    }
-    throw err;
-  }
-  return path;
+	const esModule = await usesEsModuleSyntax(dir);
+	const path = join(resolve(dir), CONFIG_FILE);
+	try {
+		await writeFile(path, configSource(presetName, esModule), { encoding: 'utf8', flag: 'wx' });
+	} catch (err) {
+		// `wx` also fails when something appeared at the path after the check
+		// above — a file, a directory, or a dangling symlink.
+		if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+			throw new Error(`Cannot create ${path}: something with that name already exists.`);
+		}
+		throw err;
+	}
+	return path;
 }
 
 function configSource(presetName: string, esModule: boolean): string {
-  const statement = esModule ? 'export default {' : 'module.exports = {';
-  return `import type { UserConfig } from '@silverwalls-labs/commit-sentinel';
+	const statement = esModule ? 'export default {' : 'module.exports = {';
+	return `import type { UserConfig } from '@silverwalls-labs/commit-sentinel';
 
 // Presets: ${PRESET_NAMES.join(', ')}
 // Rules: https://github.com/silverwalls-labs/commit-sentinel/blob/main/docs/rules.md

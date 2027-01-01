@@ -24,30 +24,30 @@ import { afterEach, beforeEach } from 'node:test';
  * can never act on the previous test's directory.
  */
 export function useTempDir(prefix: string, setup: (path: string) => void | Promise<void>): void {
-  let state: { cwd: string; path: string } | undefined;
-  beforeEach(async () => {
-    const cwd = process.cwd();
-    const path = await mkdtemp(join(tmpdir(), prefix));
-    state = { cwd, path };
-    await setup(path);
-  });
-  afterEach(async () => {
-    const current = state;
-    state = undefined;
-    if (current === undefined) return;
-    process.chdir(current.cwd);
-    await rm(current.path, { recursive: true, force: true });
-  });
+	let state: { cwd: string; path: string } | undefined;
+	beforeEach(async () => {
+		const cwd = process.cwd();
+		const path = await mkdtemp(join(tmpdir(), prefix));
+		state = { cwd, path };
+		await setup(path);
+	});
+	afterEach(async () => {
+		const current = state;
+		state = undefined;
+		if (current === undefined) return;
+		process.chdir(current.cwd);
+		await rm(current.path, { recursive: true, force: true });
+	});
 }
 
 /** Whether any entry exists at `path` (plain existence, any kind). */
 export async function entryExists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
+	try {
+		await access(path);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -56,10 +56,10 @@ export async function entryExists(path: string): Promise<boolean> {
  * above them depends on the machine.
  */
 export async function hasAbove(startDir: string, name: string): Promise<boolean> {
-  for (let dir = startDir; ; ) {
-    if (await entryExists(join(dir, name))) return true;
-    const parent = dirname(dir);
-    if (parent === dir) return false;
-    dir = parent;
-  }
+	for (let dir = startDir; ; ) {
+		if (await entryExists(join(dir, name))) return true;
+		const parent = dirname(dir);
+		if (parent === dir) return false;
+		dir = parent;
+	}
 }

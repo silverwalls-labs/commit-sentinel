@@ -45,32 +45,32 @@ export const CONFIG_NAME = 'commit-sentinel';
  * severity or malformed configuration shape.
  */
 export async function loadConfig(
-  cwd?: string,
-  configPath?: string,
-  fallbackPreset = 'strict',
+	cwd?: string,
+	configPath?: string,
+	fallbackPreset = 'strict',
 ): Promise<ResolvedConfig> {
-  const fallback = getPreset(fallbackPreset);
-  const dir = cwd ?? process.cwd();
-  const loaded = await loadConfigFile({ name: CONFIG_NAME, cwd: dir, path: configPath });
+	const fallback = getPreset(fallbackPreset);
+	const dir = cwd ?? process.cwd();
+	const loaded = await loadConfigFile({ name: CONFIG_NAME, cwd: dir, path: configPath });
 
-  if (loaded === null || loaded.config === undefined) {
-    // No config file, or a module without a default export: the fallback
-    // preset applies and no configPath is recorded.
-    return resolveConfig(
-      { extends: undefined, rules: undefined },
-      fallback,
-      getPresetIgnores(fallbackPreset),
-    );
-  }
+	if (loaded === null || loaded.config === undefined) {
+		// No config file, or a module without a default export: the fallback
+		// preset applies and no configPath is recorded.
+		return resolveConfig(
+			{ extends: undefined, rules: undefined },
+			fallback,
+			getPresetIgnores(fallbackPreset),
+		);
+	}
 
-  const config: unknown = loaded.config;
-  if (typeof config !== 'object' || config === null || Array.isArray(config)) {
-    const kind = config === null ? 'null' : Array.isArray(config) ? 'array' : typeof config;
-    throw new Error(`Invalid config in "${loaded.path}": expected an object, got: ${kind}.`);
-  }
+	const config: unknown = loaded.config;
+	if (typeof config !== 'object' || config === null || Array.isArray(config)) {
+		const kind = config === null ? 'null' : Array.isArray(config) ? 'array' : typeof config;
+		throw new Error(`Invalid config in "${loaded.path}": expected an object, got: ${kind}.`);
+	}
 
-  const userConfig = config as UserConfig;
-  const presetName = userConfig.extends || 'strict';
-  const resolved = resolveConfig(userConfig, getPreset(presetName), getPresetIgnores(presetName));
-  return { ...resolved, configPath: loaded.path };
+	const userConfig = config as UserConfig;
+	const presetName = userConfig.extends || 'strict';
+	const resolved = resolveConfig(userConfig, getPreset(presetName), getPresetIgnores(presetName));
+	return { ...resolved, configPath: loaded.path };
 }

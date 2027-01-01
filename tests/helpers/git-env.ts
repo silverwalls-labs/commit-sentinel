@@ -11,25 +11,25 @@ import { saveEnv } from './env.ts';
  * because they would make the tests read or write a real repository.
  */
 const GIT_REPO_VARS = [
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_COMMON_DIR',
-  'GIT_INDEX_FILE',
-  'GIT_PREFIX',
-  'GIT_OBJECT_DIRECTORY',
-  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-  'GIT_CONFIG',
-  'GIT_CONFIG_PARAMETERS',
+	'GIT_DIR',
+	'GIT_WORK_TREE',
+	'GIT_COMMON_DIR',
+	'GIT_INDEX_FILE',
+	'GIT_PREFIX',
+	'GIT_OBJECT_DIRECTORY',
+	'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+	'GIT_CONFIG',
+	'GIT_CONFIG_PARAMETERS',
 ] as const;
 
 /** `process.env` without the variables that point git at a repository. */
 function isolatedEnv(): Record<string, string> {
-  const env: Record<string, string | undefined> = { ...process.env };
-  // CI_VARS go too: gitEnv and hookEnv are built while this module loads,
-  // before any statement of a test file runs, so clearCiEnv() there would be
-  // too late — a spawned CLI or hook would see the ambient CI variables.
-  for (const name of [...GIT_REPO_VARS, ...CI_VARS]) delete env[name];
-  return env as Record<string, string>;
+	const env: Record<string, string | undefined> = { ...process.env };
+	// CI_VARS go too: gitEnv and hookEnv are built while this module loads,
+	// before any statement of a test file runs, so clearCiEnv() there would be
+	// too late — a spawned CLI or hook would see the ambient CI variables.
+	for (const name of [...GIT_REPO_VARS, ...CI_VARS]) delete env[name];
+	return env as Record<string, string>;
 }
 
 /**
@@ -42,16 +42,16 @@ function isolatedEnv(): Record<string, string> {
  * fixtures with distinct identities keep working.
  */
 export const hookEnv: Record<string, string> = {
-  ...isolatedEnv(),
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_COUNT: '3',
-  GIT_CONFIG_KEY_0: 'commit.gpgsign',
-  GIT_CONFIG_VALUE_0: 'false',
-  GIT_CONFIG_KEY_1: 'user.name',
-  GIT_CONFIG_VALUE_1: 'Test',
-  GIT_CONFIG_KEY_2: 'user.email',
-  GIT_CONFIG_VALUE_2: 'test@example.com',
+	...isolatedEnv(),
+	GIT_CONFIG_NOSYSTEM: '1',
+	GIT_CONFIG_GLOBAL: '/dev/null',
+	GIT_CONFIG_COUNT: '3',
+	GIT_CONFIG_KEY_0: 'commit.gpgsign',
+	GIT_CONFIG_VALUE_0: 'false',
+	GIT_CONFIG_KEY_1: 'user.name',
+	GIT_CONFIG_VALUE_1: 'Test',
+	GIT_CONFIG_KEY_2: 'user.email',
+	GIT_CONFIG_VALUE_2: 'test@example.com',
 };
 
 /**
@@ -62,10 +62,10 @@ export const hookEnv: Record<string, string> = {
  * `core.hooksPath` entry that disables every hook.
  */
 export const gitEnv: Record<string, string> = {
-  ...hookEnv,
-  GIT_CONFIG_COUNT: '4',
-  GIT_CONFIG_KEY_3: 'core.hooksPath',
-  GIT_CONFIG_VALUE_3: '/dev/null',
+	...hookEnv,
+	GIT_CONFIG_COUNT: '4',
+	GIT_CONFIG_KEY_3: 'core.hooksPath',
+	GIT_CONFIG_VALUE_3: '/dev/null',
 };
 
 /**
@@ -77,18 +77,18 @@ export const gitEnv: Record<string, string> = {
  * that restores every touched variable exactly — unset ones included.
  */
 function isolateGit(): () => void {
-  const restore = saveEnv([
-    ...GIT_REPO_VARS,
-    'GIT_CONFIG_COUNT',
-    'GIT_CONFIG_NOSYSTEM',
-    'GIT_CONFIG_GLOBAL',
-    'LC_ALL',
-  ]);
-  for (const name of [...GIT_REPO_VARS, 'GIT_CONFIG_COUNT']) delete process.env[name];
-  process.env.GIT_CONFIG_NOSYSTEM = '1';
-  process.env.GIT_CONFIG_GLOBAL = '/dev/null';
-  process.env.LC_ALL = 'C';
-  return restore;
+	const restore = saveEnv([
+		...GIT_REPO_VARS,
+		'GIT_CONFIG_COUNT',
+		'GIT_CONFIG_NOSYSTEM',
+		'GIT_CONFIG_GLOBAL',
+		'LC_ALL',
+	]);
+	for (const name of [...GIT_REPO_VARS, 'GIT_CONFIG_COUNT']) delete process.env[name];
+	process.env.GIT_CONFIG_NOSYSTEM = '1';
+	process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+	process.env.LC_ALL = 'C';
+	return restore;
 }
 
 /**
@@ -98,15 +98,15 @@ function isolateGit(): () => void {
  * in place before the setup's first git command.
  */
 export function useIsolatedGit(): void {
-  let restore: (() => void) | undefined;
-  beforeEach(() => {
-    restore = isolateGit();
-  });
-  afterEach(() => {
-    const saved = restore;
-    restore = undefined;
-    saved?.();
-  });
+	let restore: (() => void) | undefined;
+	beforeEach(() => {
+		restore = isolateGit();
+	});
+	afterEach(() => {
+		const saved = restore;
+		restore = undefined;
+		saved?.();
+	});
 }
 
 /**
@@ -115,13 +115,13 @@ export function useIsolatedGit(): void {
  * executing it: a bare `ssh-keygen` starts an interactive key generation.
  */
 export async function hasSshKeygen(): Promise<boolean> {
-  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    try {
-      await access(join(dir, 'ssh-keygen'), constants.X_OK);
-      return true;
-    } catch {
-      // Not in this directory — keep looking.
-    }
-  }
-  return false;
+	for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+		try {
+			await access(join(dir, 'ssh-keygen'), constants.X_OK);
+			return true;
+		} catch {
+			// Not in this directory — keep looking.
+		}
+	}
+	return false;
 }

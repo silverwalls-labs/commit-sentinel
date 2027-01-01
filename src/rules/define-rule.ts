@@ -23,5 +23,5 @@ import type { Rule } from './types.ts';
  * ```
  */
 export function defineRule<Options = unknown>(rule: Rule<Options>): Rule<Options> {
-  return rule;
+	return rule;
 }

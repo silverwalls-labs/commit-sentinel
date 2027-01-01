@@ -2,10 +2,10 @@ import { dirname, join, resolve } from 'node:path';
 import { exists, hasOwnField, isFile, readJsonFile } from './files.ts';
 
 export interface FindConfigFileOptions {
-  /** Tool name: the `package.json` field and the `<name>.config.*` prefix. */
-  name: string;
-  /** Directory where the search starts. */
-  cwd: string;
+	/** Tool name: the `package.json` field and the `<name>.config.*` prefix. */
+	name: string;
+	/** Directory where the search starts. */
+	cwd: string;
 }
 
 /**
@@ -24,29 +24,29 @@ export interface FindConfigFileOptions {
  * executable while JSON is not. Only run the tool in directories you trust.
  */
 export async function findConfigFile(options: FindConfigFileOptions): Promise<string | null> {
-  const start = resolve(options.cwd);
-  const found = await searchDirectory(start, options.name);
-  if (found !== null) return found; // a config in the start directory always applies
+	const start = resolve(options.cwd);
+	const found = await searchDirectory(start, options.name);
+	if (found !== null) return found; // a config in the start directory always applies
 
-  // Compute the parent directories that count before looking inside any of
-  // them: a broken `package.json` above the repository root, or outside any
-  // repository, is never read. The list is empty when the start directory
-  // holds `.git`, or when no `.git` exists up to the filesystem root.
-  const parents: string[] = [];
-  let dir = start;
-  for (;;) {
-    if (await exists(join(dir, '.git'))) break; // repo root reached (boundary is inclusive)
-    const parent = dirname(dir);
-    if (parent === dir) return null; // filesystem root, no repo: ancestor configs ignored
-    dir = parent;
-    parents.push(dir);
-  }
+	// Compute the parent directories that count before looking inside any of
+	// them: a broken `package.json` above the repository root, or outside any
+	// repository, is never read. The list is empty when the start directory
+	// holds `.git`, or when no `.git` exists up to the filesystem root.
+	const parents: string[] = [];
+	let dir = start;
+	for (;;) {
+		if (await exists(join(dir, '.git'))) break; // repo root reached (boundary is inclusive)
+		const parent = dirname(dir);
+		if (parent === dir) return null; // filesystem root, no repo: ancestor configs ignored
+		dir = parent;
+		parents.push(dir);
+	}
 
-  for (const parent of parents) {
-    const config = await searchDirectory(parent, options.name);
-    if (config !== null) return config; // the nearest directory wins
-  }
-  return null;
+	for (const parent of parents) {
+		const config = await searchDirectory(parent, options.name);
+		if (config !== null) return config; // the nearest directory wins
+	}
+	return null;
 }
 
 /**
@@ -57,19 +57,19 @@ export async function findConfigFile(options: FindConfigFileOptions): Promise<st
  * config and does not stop the search.
  */
 async function searchDirectory(dir: string, name: string): Promise<string | null> {
-  const packageJson = join(dir, 'package.json');
-  if (await isFile(packageJson)) {
-    let parsed: unknown;
-    try {
-      parsed = await readJsonFile(packageJson);
-    } catch (err) {
-      throw new Error(`Cannot read ${packageJson}: ${(err as Error).message}`);
-    }
-    if (hasOwnField(parsed, name)) return packageJson;
-  }
-  for (const extension of ['ts', 'js', 'json']) {
-    const candidate = join(dir, `${name}.config.${extension}`);
-    if (await isFile(candidate)) return candidate;
-  }
-  return null;
+	const packageJson = join(dir, 'package.json');
+	if (await isFile(packageJson)) {
+		let parsed: unknown;
+		try {
+			parsed = await readJsonFile(packageJson);
+		} catch (err) {
+			throw new Error(`Cannot read ${packageJson}: ${(err as Error).message}`);
+		}
+		if (hasOwnField(parsed, name)) return packageJson;
+	}
+	for (const extension of ['ts', 'js', 'json']) {
+		const candidate = join(dir, `${name}.config.${extension}`);
+		if (await isFile(candidate)) return candidate;
+	}
+	return null;
 }

@@ -8,12 +8,12 @@ import { defaultIgnores, findIgnoreMatch } from './ignores.ts';
 
 /** The outcome of a single rule evaluation against a commit. */
 export interface RuleResult {
-  /** The rule's unique name. */
-  ruleName: string;
-  /** The severity this rule was configured with. */
-  severity: ActiveSeverity;
-  /** Problems found by the rule (non-empty). */
-  problems: RuleProblem[];
+	/** The rule's unique name. */
+	ruleName: string;
+	/** The severity this rule was configured with. */
+	severity: ActiveSeverity;
+	/** Problems found by the rule (non-empty). */
+	problems: RuleProblem[];
 }
 
 /**
@@ -22,51 +22,51 @@ export interface RuleResult {
  * {@link valid} is `true` when there are zero errors (warnings are allowed).
  */
 export interface ValidationReport {
-  /** `true` when {@link errorCount} is zero. */
-  valid: boolean;
-  /** The parsed commit that was validated. */
-  commit: ParsedCommit;
-  /** Per-rule results — only rules that found problems appear here. */
-  results: RuleResult[];
-  /** Total number of error-severity problems across all rules. */
-  errorCount: number;
-  /** Total number of warning-severity problems across all rules. */
-  warningCount: number;
-  /** Names of rules that were skipped because {@link GitMeta} was unavailable. */
-  skippedGitRules: string[];
-  /** Git commit SHA, set when validating a range so formatters can identify the commit. */
-  sha?: string;
-  /** Git revision range, set on the synthetic range-level report built by {@link validateRangeRules}. */
-  range?: string;
-  /**
-   * Report discriminator: `'range'` on synthetic range-level reports built by
-   * {@link validateRangeRules}, `'pr-body'` on pull request description
-   * reports built by {@link validatePrBody}; per-commit reports omit it. Lets
-   * JSON/SARIF consumers tell range and description findings apart from
-   * per-commit ones without relying on an empty `commit.header`.
-   */
-  kind?: 'range' | 'pr-body';
-  /**
-   * `true` when the message matched an ignore pattern and every rule was
-   * skipped. Absent on reports that went through the rules.
-   */
-  ignored?: boolean;
-  /**
-   * Name of the ignore pattern that matched (e.g. `'revert'`, `'merge'`,
-   * `'fixup'`, or a custom predicate's function name). Set with {@link ignored}.
-   */
-  ignoredBy?: string;
+	/** `true` when {@link errorCount} is zero. */
+	valid: boolean;
+	/** The parsed commit that was validated. */
+	commit: ParsedCommit;
+	/** Per-rule results — only rules that found problems appear here. */
+	results: RuleResult[];
+	/** Total number of error-severity problems across all rules. */
+	errorCount: number;
+	/** Total number of warning-severity problems across all rules. */
+	warningCount: number;
+	/** Names of rules that were skipped because {@link GitMeta} was unavailable. */
+	skippedGitRules: string[];
+	/** Git commit SHA, set when validating a range so formatters can identify the commit. */
+	sha?: string;
+	/** Git revision range, set on the synthetic range-level report built by {@link validateRangeRules}. */
+	range?: string;
+	/**
+	 * Report discriminator: `'range'` on synthetic range-level reports built by
+	 * {@link validateRangeRules}, `'pr-body'` on pull request description
+	 * reports built by {@link validatePrBody}; per-commit reports omit it. Lets
+	 * JSON/SARIF consumers tell range and description findings apart from
+	 * per-commit ones without relying on an empty `commit.header`.
+	 */
+	kind?: 'range' | 'pr-body';
+	/**
+	 * `true` when the message matched an ignore pattern and every rule was
+	 * skipped. Absent on reports that went through the rules.
+	 */
+	ignored?: boolean;
+	/**
+	 * Name of the ignore pattern that matched (e.g. `'revert'`, `'merge'`,
+	 * `'fixup'`, or a custom predicate's function name). Set with {@link ignored}.
+	 */
+	ignoredBy?: string;
 }
 
 /**
  * Count the problems of one severity across per-rule results.
  */
 function countProblems(results: readonly RuleResult[], severity: ActiveSeverity): number {
-  let count = 0;
-  for (const result of results) {
-    if (result.severity === severity) count += result.problems.length;
-  }
-  return count;
+	let count = 0;
+	for (const result of results) {
+		if (result.severity === severity) count += result.problems.length;
+	}
+	return count;
 }
 
 /**
@@ -91,62 +91,62 @@ function countProblems(results: readonly RuleResult[], severity: ActiveSeverity)
  * @returns A {@link ValidationReport} with all problems and counts.
  */
 export function validate(
-  message: string,
-  config: ResolvedConfig,
-  git?: GitMeta | null,
+	message: string,
+	config: ResolvedConfig,
+	git?: GitMeta | null,
 ): ValidationReport {
-  const commit = parseCommit(message);
+	const commit = parseCommit(message);
 
-  const ignores = config.ignores ?? defaultIgnores;
-  const ignoredBy = findIgnoreMatch(message, ignores, git);
-  if (ignoredBy !== null) {
-    return {
-      valid: true,
-      commit,
-      results: [],
-      errorCount: 0,
-      warningCount: 0,
-      skippedGitRules: [],
-      ignored: true,
-      ignoredBy,
-    };
-  }
+	const ignores = config.ignores ?? defaultIgnores;
+	const ignoredBy = findIgnoreMatch(message, ignores, git);
+	if (ignoredBy !== null) {
+		return {
+			valid: true,
+			commit,
+			results: [],
+			errorCount: 0,
+			warningCount: 0,
+			skippedGitRules: [],
+			ignored: true,
+			ignoredBy,
+		};
+	}
 
-  const registry = config.ruleRegistry ?? builtinRules;
-  const results: RuleResult[] = [];
-  const skippedGitRules: string[] = [];
+	const registry = config.ruleRegistry ?? builtinRules;
+	const results: RuleResult[] = [];
+	const skippedGitRules: string[] = [];
 
-  for (const [ruleName, entry] of Object.entries(config.rules)) {
-    const rule = registry.get(ruleName);
-    if (!rule) continue;
+	for (const [ruleName, entry] of Object.entries(config.rules)) {
+		const rule = registry.get(ruleName);
+		if (!rule) continue;
 
-    if (rule.meta.requiresGit && (git === null || git === undefined)) {
-      skippedGitRules.push(ruleName);
-      continue;
-    }
+		if (rule.meta.requiresGit && (git === null || git === undefined)) {
+			skippedGitRules.push(ruleName);
+			continue;
+		}
 
-    const problems = rule.validate({
-      commit,
-      git: git ?? null,
-      options: entry.options,
-    });
+		const problems = rule.validate({
+			commit,
+			git: git ?? null,
+			options: entry.options,
+		});
 
-    if (problems.length > 0) {
-      results.push({ ruleName, severity: entry.severity, problems });
-    }
-  }
+		if (problems.length > 0) {
+			results.push({ ruleName, severity: entry.severity, problems });
+		}
+	}
 
-  const errorCount = countProblems(results, 'error');
-  const warningCount = countProblems(results, 'warn');
+	const errorCount = countProblems(results, 'error');
+	const warningCount = countProblems(results, 'warn');
 
-  return {
-    valid: errorCount === 0,
-    commit,
-    results,
-    errorCount,
-    warningCount,
-    skippedGitRules,
-  };
+	return {
+		valid: errorCount === 0,
+		commit,
+		results,
+		errorCount,
+		warningCount,
+		skippedGitRules,
+	};
 }
 
 /**
@@ -165,44 +165,44 @@ export function validate(
  * zero commits.
  */
 export function validateRangeRules(
-  range: string,
-  commits: readonly RangeCommit[],
-  config: ResolvedConfig,
+	range: string,
+	commits: readonly RangeCommit[],
+	config: ResolvedConfig,
 ): ValidationReport | null {
-  const registry = config.ruleRegistry ?? builtinRules;
-  const results: RuleResult[] = [];
+	const registry = config.ruleRegistry ?? builtinRules;
+	const results: RuleResult[] = [];
 
-  for (const [ruleName, entry] of Object.entries(config.rules)) {
-    const rule = registry.get(ruleName);
-    if (!rule?.checkRange) continue;
+	for (const [ruleName, entry] of Object.entries(config.rules)) {
+		const rule = registry.get(ruleName);
+		if (!rule?.checkRange) continue;
 
-    const problems = rule.checkRange({
-      range,
-      commits,
-      commitCount: commits.length,
-      options: entry.options,
-    });
-    if (problems.length === 0) continue;
+		const problems = rule.checkRange({
+			range,
+			commits,
+			commitCount: commits.length,
+			options: entry.options,
+		});
+		if (problems.length === 0) continue;
 
-    results.push({ ruleName, severity: entry.severity, problems });
-  }
+		results.push({ ruleName, severity: entry.severity, problems });
+	}
 
-  if (results.length === 0) return null;
+	if (results.length === 0) return null;
 
-  const errorCount = countProblems(results, 'error');
-  const warningCount = countProblems(results, 'warn');
+	const errorCount = countProblems(results, 'error');
+	const warningCount = countProblems(results, 'warn');
 
-  return {
-    valid: errorCount === 0,
-    // Synthetic report: range problems are not tied to any single commit.
-    commit: parseCommit(''),
-    results,
-    errorCount,
-    warningCount,
-    skippedGitRules: [],
-    range,
-    kind: 'range',
-  };
+	return {
+		valid: errorCount === 0,
+		// Synthetic report: range problems are not tied to any single commit.
+		commit: parseCommit(''),
+		results,
+		errorCount,
+		warningCount,
+		skippedGitRules: [],
+		range,
+		kind: 'range',
+	};
 }
 
 /**
@@ -225,9 +225,9 @@ export function validateRangeRules(
  * to `'pr-body'`.
  */
 export function validatePrBody(text: string, config: ResolvedConfig): ValidationReport {
-  const entry = config.rules['agent-attribution'];
-  const rules: Record<string, ResolvedRuleEntry> =
-    entry === undefined ? {} : { 'agent-attribution': entry };
-  const report = validate(text, { ...config, rules, ignores: [] });
-  return { ...report, kind: 'pr-body' };
+	const entry = config.rules['agent-attribution'];
+	const rules: Record<string, ResolvedRuleEntry> =
+		entry === undefined ? {} : { 'agent-attribution': entry };
+	const report = validate(text, { ...config, rules, ignores: [] });
+	return { ...report, kind: 'pr-body' };
 }

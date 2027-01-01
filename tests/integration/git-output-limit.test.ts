@@ -14,24 +14,24 @@ const LINE = 'a'.repeat(79);
 const MESSAGE = `${LINE}\n`.repeat(13750);
 
 describe('git output limit', () => {
-  let dir: string;
+	let dir: string;
 
-  useIsolatedGit();
-  useTempDir('commit-sentinel-git-limit-', async (path) => {
-    dir = path;
-    await initRepo(dir);
-    await writeFile(join(dir, 'message.txt'), MESSAGE);
-    await gitIn(dir, ['commit', '--allow-empty', '-F', 'message.txt']);
-    process.chdir(dir);
-  });
+	useIsolatedGit();
+	useTempDir('commit-sentinel-git-limit-', async (path) => {
+		dir = path;
+		await initRepo(dir);
+		await writeFile(join(dir, 'message.txt'), MESSAGE);
+		await gitIn(dir, ['commit', '--allow-empty', '-F', 'message.txt']);
+		process.chdir(dir);
+	});
 
-  it('readCommitMessage returns a message over 1 MB in full', async () => {
-    const message = await readCommitMessage('HEAD');
-    // git log terminates the %B output with a newline of its own, after the
-    // message's own trailing newline. Compare the length and the last line
-    // only: asserting on the whole message would print over a megabyte on
-    // failure.
-    assert.equal(message.length, MESSAGE.length + 1);
-    assert.ok(message.endsWith(`${LINE}\n\n`));
-  });
+	it('readCommitMessage returns a message over 1 MB in full', async () => {
+		const message = await readCommitMessage('HEAD');
+		// git log terminates the %B output with a newline of its own, after the
+		// message's own trailing newline. Compare the length and the last line
+		// only: asserting on the whole message would print over a megabyte on
+		// failure.
+		assert.equal(message.length, MESSAGE.length + 1);
+		assert.ok(message.endsWith(`${LINE}\n\n`));
+	});
 });

@@ -2,7 +2,7 @@ import type { RuleProblem } from './types.ts';
 
 /** Options shared by every rule that tests a value against a regex `pattern`. */
 export interface PatternOptions {
-  pattern?: string;
+	pattern?: string;
 }
 
 /**
@@ -17,15 +17,15 @@ export interface PatternOptions {
  * @returns The compiled RegExp, or the problem describing the failure.
  */
 export function compilePattern(ruleName: string, pattern: string, flags?: string): RegExp | RuleProblem {
-  try {
-    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-    return new RegExp(pattern, flags);
-  } catch {
-    return {
-      message: `Invalid ${ruleName} pattern: "${pattern}".`,
-      suggestion: 'Check the regex syntax in your config.',
-    };
-  }
+	try {
+		// nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+		return new RegExp(pattern, flags);
+	} catch {
+		return {
+			message: `Invalid ${ruleName} pattern: "${pattern}".`,
+			suggestion: 'Check the regex syntax in your config.',
+		};
+	}
 }
 
 /**
@@ -39,18 +39,18 @@ export function compilePattern(ruleName: string, pattern: string, flags?: string
  * @returns The problems found — empty when the option is usable.
  */
 export function checkPatternOption(
-  ruleName: string,
-  pattern: string | undefined,
+	ruleName: string,
+	pattern: string | undefined,
 ): RuleProblem[] {
-  if (pattern === undefined) return [];
-  if (typeof pattern !== 'string') {
-    return [
-      {
-        message: `Invalid ${ruleName} pattern: "${String(pattern)}". "pattern" must be a string.`,
-        suggestion: 'Check the regex syntax in your config.',
-      },
-    ];
-  }
-  const compiled = compilePattern(ruleName, pattern);
-  return compiled instanceof RegExp ? [] : [compiled];
+	if (pattern === undefined) return [];
+	if (typeof pattern !== 'string') {
+		return [
+			{
+				message: `Invalid ${ruleName} pattern: "${String(pattern)}". "pattern" must be a string.`,
+				suggestion: 'Check the regex syntax in your config.',
+			},
+		];
+	}
+	const compiled = compilePattern(ruleName, pattern);
+	return compiled instanceof RegExp ? [] : [compiled];
 }

@@ -4,15 +4,15 @@ import { hasOwnField, isFile, readJsonFile } from './files.ts';
 import { findConfigFile, type FindConfigFileOptions } from './find.ts';
 
 export interface LoadConfigFileOptions extends FindConfigFileOptions {
-  /** Explicit file, resolved against `cwd`. Skips the search. */
-  path?: string;
+	/** Explicit file, resolved against `cwd`. Skips the search. */
+	path?: string;
 }
 
 export interface LoadedConfigFile {
-  /** Absolute path of the file the config came from. */
-  path: string;
-  /** The config as found, not validated. `undefined` when a module has no default export. */
-  config: unknown;
+	/** Absolute path of the file the config came from. */
+	path: string;
+	/** The config as found, not validated. `undefined` when a module has no default export. */
+	config: unknown;
 }
 
 /**
@@ -29,42 +29,42 @@ export interface LoadedConfigFile {
  * while reading or importing.
  */
 export async function loadConfigFile(
-  options: LoadConfigFileOptions,
+	options: LoadConfigFileOptions,
 ): Promise<LoadedConfigFile | null> {
-  let filePath: string;
-  if (options.path) {
-    filePath = resolve(options.cwd, options.path);
-    if (!(await isFile(filePath))) {
-      throw new Error(`Config file not found: ${filePath}`);
-    }
-  } else {
-    // Outside the try below: an error thrown by the search passes on unchanged.
-    const found = await findConfigFile(options);
-    if (found === null) return null;
-    filePath = found;
-  }
+	let filePath: string;
+	if (options.path) {
+		filePath = resolve(options.cwd, options.path);
+		if (!(await isFile(filePath))) {
+			throw new Error(`Config file not found: ${filePath}`);
+		}
+	} else {
+		// Outside the try below: an error thrown by the search passes on unchanged.
+		const found = await findConfigFile(options);
+		if (found === null) return null;
+		filePath = found;
+	}
 
-  try {
-    return { path: filePath, config: await readConfig(filePath, options.name) };
-  } catch (err) {
-    throw new Error(
-      `Failed to load config file "${filePath}": ${(err as Error).message}`,
-    );
-  }
+	try {
+		return { path: filePath, config: await readConfig(filePath, options.name) };
+	} catch (err) {
+		throw new Error(
+			`Failed to load config file "${filePath}": ${(err as Error).message}`,
+		);
+	}
 }
 
 async function readConfig(filePath: string, name: string): Promise<unknown> {
-  const base = basename(filePath);
-  if (base === 'package.json') {
-    const parsed = await readJsonFile(filePath);
-    if (!hasOwnField(parsed, name)) {
-      throw new Error(`no "${name}" field`);
-    }
-    return parsed[name];
-  }
-  if (base.endsWith('.json')) {
-    return readJsonFile(filePath);
-  }
-  const mod = (await import(pathToFileURL(filePath).href)) as { default?: unknown };
-  return mod.default;
+	const base = basename(filePath);
+	if (base === 'package.json') {
+		const parsed = await readJsonFile(filePath);
+		if (!hasOwnField(parsed, name)) {
+			throw new Error(`no "${name}" field`);
+		}
+		return parsed[name];
+	}
+	if (base.endsWith('.json')) {
+		return readJsonFile(filePath);
+	}
+	const mod = (await import(pathToFileURL(filePath).href)) as { default?: unknown };
+	return mod.default;
 }

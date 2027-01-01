@@ -21,32 +21,32 @@ export type IgnorePredicate = (message: string) => boolean;
 
 /** A named ignore entry; the name feeds `ValidationReport.ignoredBy`. */
 export interface ResolvedIgnore {
-  /** Pattern name reported when it matches (e.g. `"revert"`, `"merge"`). */
-  name: string;
-  /** Returns `true` when the message should skip validation entirely. */
-  test: IgnorePredicate;
-  /**
-   * `true` when a matching message is not enough: the commit must also have
-   * two or more parents. Without git metadata — e.g. in a `commit-msg` hook,
-   * where the commit does not exist yet — the message decides alone.
-   */
-  mergesOnly?: boolean;
+	/** Pattern name reported when it matches (e.g. `"revert"`, `"merge"`). */
+	name: string;
+	/** Returns `true` when the message should skip validation entirely. */
+	test: IgnorePredicate;
+	/**
+	 * `true` when a matching message is not enough: the commit must also have
+	 * two or more parents. Without git metadata — e.g. in a `commit-msg` hook,
+	 * where the commit does not exist yet — the message decides alone.
+	 */
+	mergesOnly?: boolean;
 }
 
 /** Extract the first line of a message (git never generates multi-line headers). */
 function firstLine(message: string): string {
-  return message.split(/\r?\n/, 1)[0]!;
+	return message.split(/\r?\n/, 1)[0]!;
 }
 
 /** Build a {@link ResolvedIgnore} that tests a regex against the first line. */
 function headerIgnore(name: string, re: RegExp): ResolvedIgnore {
-  return { name, test: (message) => re.test(firstLine(message)) };
+	return { name, test: (message) => re.test(firstLine(message)) };
 }
 
 /** Matches the messages git and GitHub write for merge commits. */
 const mergeIgnore = headerIgnore(
-  'merge',
-  /^Merge (?:(?:remote-tracking )?branch(?:es)? '|tag '|commit '|pull request #\d+ from )/,
+	'merge',
+	/^Merge (?:(?:remote-tracking )?branch(?:es)? '|tag '|commit '|pull request #\d+ from )/,
 );
 
 /**
@@ -70,11 +70,11 @@ const mergeIgnore = headerIgnore(
  * `defaultIgnores: false` in the config; add custom predicates via `ignores`.
  */
 export const defaultIgnores: ReadonlyArray<ResolvedIgnore> = [
-  mergeIgnore,
-  headerIgnore('revert', /^(?:Revert|Reapply) ".*"$/),
-  headerIgnore('fixup', /^fixup! /),
-  headerIgnore('squash', /^squash! /),
-  headerIgnore('amend', /^amend! /),
+	mergeIgnore,
+	headerIgnore('revert', /^(?:Revert|Reapply) ".*"$/),
+	headerIgnore('fixup', /^fixup! /),
+	headerIgnore('squash', /^squash! /),
+	headerIgnore('amend', /^amend! /),
 ];
 
 /**
@@ -85,7 +85,7 @@ export const defaultIgnores: ReadonlyArray<ResolvedIgnore> = [
  * would pass the strictest preset.
  */
 export const hardenedIgnores: ReadonlyArray<ResolvedIgnore> = [
-  { ...mergeIgnore, mergesOnly: true },
+	{ ...mergeIgnore, mergesOnly: true },
 ];
 
 const builtinIgnoreNames = new Set(defaultIgnores.map((ignore) => ignore.name));
@@ -105,30 +105,30 @@ const builtinIgnoreNames = new Set(defaultIgnores.map((ignore) => ignore.name));
  * name or with another custom predicate.
  */
 export function resolveIgnores(
-  defaultIgnoresEnabled: boolean | undefined,
-  custom: ReadonlyArray<IgnorePredicate> | undefined,
-  presetIgnores: ReadonlyArray<ResolvedIgnore> = defaultIgnores,
+	defaultIgnoresEnabled: boolean | undefined,
+	custom: ReadonlyArray<IgnorePredicate> | undefined,
+	presetIgnores: ReadonlyArray<ResolvedIgnore> = defaultIgnores,
 ): ReadonlyArray<ResolvedIgnore> {
-  const resolved: ResolvedIgnore[] = [];
-  if (defaultIgnoresEnabled === undefined) resolved.push(...presetIgnores);
-  if (defaultIgnoresEnabled === true) resolved.push(...defaultIgnores);
-  const customNames = new Set<string>();
-  for (const predicate of custom ?? []) {
-    const name = predicate.name !== '' ? predicate.name : 'custom';
-    if (builtinIgnoreNames.has(name)) {
-      throw new Error(
-        `Custom ignore "${name}" conflicts with a built-in ignore pattern of the same name.`,
-      );
-    }
-    if (customNames.has(name)) {
-      throw new Error(
-        `Duplicate custom ignore "${name}": predicate names must be unique.`,
-      );
-    }
-    customNames.add(name);
-    resolved.push({ name, test: predicate });
-  }
-  return resolved;
+	const resolved: ResolvedIgnore[] = [];
+	if (defaultIgnoresEnabled === undefined) resolved.push(...presetIgnores);
+	if (defaultIgnoresEnabled === true) resolved.push(...defaultIgnores);
+	const customNames = new Set<string>();
+	for (const predicate of custom ?? []) {
+		const name = predicate.name !== '' ? predicate.name : 'custom';
+		if (builtinIgnoreNames.has(name)) {
+			throw new Error(
+				`Custom ignore "${name}" conflicts with a built-in ignore pattern of the same name.`,
+			);
+		}
+		if (customNames.has(name)) {
+			throw new Error(
+				`Duplicate custom ignore "${name}": predicate names must be unique.`,
+			);
+		}
+		customNames.add(name);
+		resolved.push({ name, test: predicate });
+	}
+	return resolved;
 }
 
 /**
@@ -140,13 +140,13 @@ export function resolveIgnores(
  * @returns The name of the first matching entry, or `null` when none match.
  */
 export function findIgnoreMatch(
-  message: string,
-  ignores: ReadonlyArray<ResolvedIgnore>,
-  git: GitMeta | null = null,
+	message: string,
+	ignores: ReadonlyArray<ResolvedIgnore>,
+	git: GitMeta | null = null,
 ): string | null {
-  for (const ignore of ignores) {
-    if (ignore.mergesOnly && git?.merge === false) continue;
-    if (ignore.test(message)) return ignore.name;
-  }
-  return null;
+	for (const ignore of ignores) {
+		if (ignore.mergesOnly && git?.merge === false) continue;
+		if (ignore.test(message)) return ignore.name;
+	}
+	return null;
 }

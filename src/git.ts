@@ -15,8 +15,8 @@ const MAX_BUFFER = 64 * 1024 * 1024;
  * `stderr` or `code` off it.
  */
 export async function runGit(args: readonly string[], cwd?: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', [...args], { maxBuffer: MAX_BUFFER, cwd });
-  return stdout;
+	const { stdout } = await execFileAsync('git', [...args], { maxBuffer: MAX_BUFFER, cwd });
+	return stdout;
 }
 
 /**
@@ -34,9 +34,9 @@ const HEADER_RECORD = new RegExp(`^(${SHA_SOURCE})\\n([\\s\\S]*)$`);
  * Refs starting with `-` could be interpreted as Git options.
  */
 function assertSafeRef(ref: string): void {
-  if (ref.startsWith('-')) {
-    throw new Error(`Invalid git ref: "${ref}". Refs must not start with "-".`);
-  }
+	if (ref.startsWith('-')) {
+		throw new Error(`Invalid git ref: "${ref}". Refs must not start with "-".`);
+	}
 }
 
 /**
@@ -52,51 +52,51 @@ function assertSafeRef(ref: string): void {
  *   key or tool, or no verification attempted).
  */
 export type SignatureStatus =
-  | 'none'
-  | 'good'
-  | 'bad'
-  | 'untrusted'
-  | 'expired'
-  | 'revoked'
-  | 'unchecked';
+	| 'none'
+	| 'good'
+	| 'bad'
+	| 'untrusted'
+	| 'expired'
+	| 'revoked'
+	| 'unchecked';
 
 /** Metadata about a git commit that is not part of the commit message itself. */
 export interface GitMeta {
-  /** The author email address (`git log --format=%ae`). */
-  authorEmail: string;
-  /** `true` when the commit's own header carries a signature (GPG or SSH). */
-  signed: boolean;
-  /**
-   * Verification state of the signature. Optional because plugin authors
-   * build `{ authorEmail, signed }` literals by hand; rules then fall back
-   * to `signed`.
-   */
-  signature?: SignatureStatus;
-  /**
-   * The author name (`git log --format=%an`). Optional for the same reason
-   * as `signature`: hand-built metadata may omit it, and rules then have
-   * nothing to check.
-   */
-  authorName?: string;
-  /**
-   * The committer email address (`git log --format=%ce`). Optional for the
-   * same reason as `signature`.
-   */
-  committerEmail?: string;
-  /**
-   * `true` when the commit has two or more parents, read from its own header.
-   * Optional for the same reason as `signature`: when absent, an ignore
-   * pattern for merges goes by the message alone.
-   */
-  merge?: boolean;
+	/** The author email address (`git log --format=%ae`). */
+	authorEmail: string;
+	/** `true` when the commit's own header carries a signature (GPG or SSH). */
+	signed: boolean;
+	/**
+	 * Verification state of the signature. Optional because plugin authors
+	 * build `{ authorEmail, signed }` literals by hand; rules then fall back
+	 * to `signed`.
+	 */
+	signature?: SignatureStatus;
+	/**
+	 * The author name (`git log --format=%an`). Optional for the same reason
+	 * as `signature`: hand-built metadata may omit it, and rules then have
+	 * nothing to check.
+	 */
+	authorName?: string;
+	/**
+	 * The committer email address (`git log --format=%ce`). Optional for the
+	 * same reason as `signature`.
+	 */
+	committerEmail?: string;
+	/**
+	 * `true` when the commit has two or more parents, read from its own header.
+	 * Optional for the same reason as `signature`: when absent, an ignore
+	 * pattern for merges goes by the message alone.
+	 */
+	merge?: boolean;
 }
 
 /** What {@link parseCommitHeaders} reads from a commit's own header. */
 export interface CommitHeader {
-  /** `true` when the header carries a signature (GPG or SSH). */
-  signed: boolean;
-  /** `true` when the header names two or more parents. */
-  merge: boolean;
+	/** `true` when the header carries a signature (GPG or SSH). */
+	signed: boolean;
+	/** `true` when the header names two or more parents. */
+	merge: boolean;
 }
 
 /**
@@ -114,28 +114,28 @@ export interface CommitHeader {
  * @returns The mapped {@link SignatureStatus}.
  */
 export function signatureStatus(
-  present: boolean,
-  code: string,
-  key: string,
-  output: string,
+	present: boolean,
+	code: string,
+	key: string,
+	output: string,
 ): SignatureStatus {
-  if (!present) return 'none';
-  switch (code) {
-    case 'G':
-      return 'good';
-    case 'U':
-      return 'untrusted';
-    case 'X':
-    case 'Y':
-      return 'expired';
-    case 'R':
-      return 'revoked';
-    case 'B':
-      return key.length > 0 || output.includes('incorrect signature') ? 'bad' : 'unchecked';
-    default:
-      // `E` (cannot check), `N` (not verified) and unknown codes.
-      return 'unchecked';
-  }
+	if (!present) return 'none';
+	switch (code) {
+		case 'G':
+			return 'good';
+		case 'U':
+			return 'untrusted';
+		case 'X':
+		case 'Y':
+			return 'expired';
+		case 'R':
+			return 'revoked';
+		case 'B':
+			return key.length > 0 || output.includes('incorrect signature') ? 'bad' : 'unchecked';
+		default:
+			// `E` (cannot check), `N` (not verified) and unknown codes.
+			return 'unchecked';
+	}
 }
 
 /**
@@ -157,25 +157,25 @@ export function signatureStatus(
  * @throws When a record is malformed.
  */
 export function parseCommitHeaders(stdout: string): Map<string, CommitHeader> {
-  const headers = new Map<string, CommitHeader>();
-  const records = stdout.split('\u0000');
-  // Every record ends with a NUL, so the split leaves a trailing empty item.
-  if (records.pop() !== '') {
-    throw new Error('Unexpected git rev-list output: records must end with a NUL delimiter.');
-  }
-  for (const record of records) {
-    const match = HEADER_RECORD.exec(record);
-    if (match === null) {
-      throw new Error('Unexpected git rev-list output: malformed commit record.');
-    }
-    const headerPart = match[2]!.split('\n\n')[0]!;
-    headers.set(match[1]!, {
-      signed: /^gpgsig(?:-sha256)? /m.test(headerPart),
-      // Git writes the parent lines next to each other.
-      merge: /^parent .+\nparent /m.test(headerPart),
-    });
-  }
-  return headers;
+	const headers = new Map<string, CommitHeader>();
+	const records = stdout.split('\u0000');
+	// Every record ends with a NUL, so the split leaves a trailing empty item.
+	if (records.pop() !== '') {
+		throw new Error('Unexpected git rev-list output: records must end with a NUL delimiter.');
+	}
+	for (const record of records) {
+		const match = HEADER_RECORD.exec(record);
+		if (match === null) {
+			throw new Error('Unexpected git rev-list output: malformed commit record.');
+		}
+		const headerPart = match[2]!.split('\n\n')[0]!;
+		headers.set(match[1]!, {
+			signed: /^gpgsig(?:-sha256)? /m.test(headerPart),
+			// Git writes the parent lines next to each other.
+			merge: /^parent .+\nparent /m.test(headerPart),
+		});
+	}
+	return headers;
 }
 
 /**
@@ -189,10 +189,10 @@ export function parseCommitHeaders(stdout: string): Map<string, CommitHeader> {
  * @throws When the ref does not exist or `git` is not available.
  */
 export async function readCommitMessage(ref = 'HEAD'): Promise<string> {
-  assertSafeRef(ref);
-  // --no-show-signature: a user-level `log.showsignature=true` would prepend
-  // signature-verification text to stdout, corrupting the parsed output.
-  return runGit(['log', '-1', '--no-show-signature', '--format=%B', ref, '--']);
+	assertSafeRef(ref);
+	// --no-show-signature: a user-level `log.showsignature=true` would prepend
+	// signature-verification text to stdout, corrupting the parsed output.
+	return runGit(['log', '-1', '--no-show-signature', '--format=%B', ref, '--']);
 }
 
 // State format for one commit: sha, author email, author name, committer
@@ -218,20 +218,20 @@ const RANGE_FORMAT = `%x00${SINGLE_FORMAT}%x00%B`;
  * @returns The parsed {@link GitMeta}.
  */
 export function parseGitMeta(present: boolean, stdout: string): GitMeta {
-  const lines = stdout.split('\n');
-  const authorEmail = lines[1] ?? '';
-  const authorName = lines[2] ?? '';
-  const committerEmail = lines[3] ?? '';
-  const code = (lines[4] ?? '').trim();
-  const key = (lines[5] ?? '').trim();
-  const output = lines.slice(6).join('\n');
-  return {
-    authorEmail,
-    signed: present,
-    signature: signatureStatus(present, code, key, output),
-    authorName,
-    committerEmail,
-  };
+	const lines = stdout.split('\n');
+	const authorEmail = lines[1] ?? '';
+	const authorName = lines[2] ?? '';
+	const committerEmail = lines[3] ?? '';
+	const code = (lines[4] ?? '').trim();
+	const key = (lines[5] ?? '').trim();
+	const output = lines.slice(6).join('\n');
+	return {
+		authorEmail,
+		signed: present,
+		signature: signatureStatus(present, code, key, output),
+		authorName,
+		committerEmail,
+	};
 }
 
 /**
@@ -252,14 +252,14 @@ export function parseGitMeta(present: boolean, stdout: string): GitMeta {
  * @throws When the ref does not exist or `git` is not available.
  */
 export async function readGitMeta(ref = 'HEAD'): Promise<GitMeta> {
-  assertSafeRef(ref);
-  const headerOutput = await runGit(['rev-list', '--header', '--max-count=1', ref, '--']);
-  const [sha, header] = parseCommitHeaders(headerOutput).entries().next().value!;
-  // -1: without it, %GG would also hold the verifier output of every
-  // ancestor. --no-show-signature: a user-level `log.showsignature=true`
-  // would prepend signature-verification text to stdout, shifting the fields.
-  const stdout = await runGit(['log', '-1', '--no-show-signature', `--format=${SINGLE_FORMAT}`, sha, '--']);
-  return { ...parseGitMeta(header.signed, stdout), merge: header.merge };
+	assertSafeRef(ref);
+	const headerOutput = await runGit(['rev-list', '--header', '--max-count=1', ref, '--']);
+	const [sha, header] = parseCommitHeaders(headerOutput).entries().next().value!;
+	// -1: without it, %GG would also hold the verifier output of every
+	// ancestor. --no-show-signature: a user-level `log.showsignature=true`
+	// would prepend signature-verification text to stdout, shifting the fields.
+	const stdout = await runGit(['log', '-1', '--no-show-signature', `--format=${SINGLE_FORMAT}`, sha, '--']);
+	return { ...parseGitMeta(header.signed, stdout), merge: header.merge };
 }
 
 /**
@@ -271,11 +271,11 @@ export async function readGitMeta(ref = 'HEAD'): Promise<GitMeta> {
  * @param ref - A git ref. Defaults to `"HEAD"`.
  */
 export async function readGitMetaOrNull(ref = 'HEAD'): Promise<GitMeta | null> {
-  try {
-    return await readGitMeta(ref);
-  } catch {
-    return null;
-  }
+	try {
+		return await readGitMeta(ref);
+	} catch {
+		return null;
+	}
 }
 
 /**
@@ -286,39 +286,39 @@ export async function readGitMetaOrNull(ref = 'HEAD'): Promise<GitMeta | null> {
  * @throws When the range is invalid or `git` is not available.
  */
 export async function listCommitsInRange(range: string): Promise<string[]> {
-  assertSafeRef(range);
-  const stdout = await runGit(['rev-list', '--reverse', '--no-merges', range, '--']);
-  return stdout.trim().split('\n').filter((line) => line.length > 0);
+	assertSafeRef(range);
+	const stdout = await runGit(['rev-list', '--reverse', '--no-merges', range, '--']);
+	return stdout.trim().split('\n').filter((line) => line.length > 0);
 }
 
 /** One commit read from a range: identity, raw message, and git metadata. */
 export interface CommitRecord {
-  /** Full commit SHA — 40 hex characters (sha1) or 64 (sha256). */
-  sha: string;
-  /** The raw commit message — byte-identical to {@link readCommitMessage} output. */
-  message: string;
-  /** The commit's {@link GitMeta}. */
-  meta: GitMeta;
+	/** Full commit SHA — 40 hex characters (sha1) or 64 (sha256). */
+	sha: string;
+	/** The raw commit message — byte-identical to {@link readCommitMessage} output. */
+	message: string;
+	/** The commit's {@link GitMeta}. */
+	meta: GitMeta;
 }
 
 /** One commit's state output from a range, before its header is joined in. */
 export interface CommitState {
-  /** Full commit SHA — 40 hex characters (sha1) or 64 (sha256). */
-  sha: string;
-  /** The raw commit message — byte-identical to {@link readCommitMessage} output. */
-  message: string;
-  /** The author email address (`%ae`). */
-  authorEmail: string;
-  /** The author name (`%an`). */
-  authorName: string;
-  /** The committer email address (`%ce`). */
-  committerEmail: string;
-  /** The `%G?` verifier code. */
-  code: string;
-  /** The `%GK` signer key ID. */
-  key: string;
-  /** The `%GG` verifier output. */
-  output: string;
+	/** Full commit SHA — 40 hex characters (sha1) or 64 (sha256). */
+	sha: string;
+	/** The raw commit message — byte-identical to {@link readCommitMessage} output. */
+	message: string;
+	/** The author email address (`%ae`). */
+	authorEmail: string;
+	/** The author name (`%an`). */
+	authorName: string;
+	/** The committer email address (`%ce`). */
+	committerEmail: string;
+	/** The `%G?` verifier code. */
+	code: string;
+	/** The `%GK` signer key ID. */
+	key: string;
+	/** The `%GG` verifier output. */
+	output: string;
 }
 
 // Each head is sha, author email, author name, committer email, %G? code,
@@ -326,7 +326,7 @@ export interface CommitState {
 // it spans several lines.
 // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
 const RECORD_HEAD = new RegExp(
-  `^(${SHA_SOURCE})\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([\\s\\S]*)$`,
+	`^(${SHA_SOURCE})\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([^\\n]*)\\n([\\s\\S]*)$`,
 );
 
 /**
@@ -344,32 +344,32 @@ const RECORD_HEAD = new RegExp(
  * @throws When the output does not match the expected record format.
  */
 export function parseCommitRecords(stdout: string): CommitState[] {
-  if (stdout === '') return [];
-  const parts = stdout.split('\u0000');
-  if (parts.shift() !== '') {
-    throw new Error('Unexpected git log output: records must start with a NUL delimiter.');
-  }
-  if (parts.length % 2 !== 0) {
-    throw new Error('Unexpected git log output: malformed commit record.');
-  }
-  const records: CommitState[] = [];
-  for (let i = 0; i < parts.length; i += 2) {
-    const head = RECORD_HEAD.exec(parts[i]!);
-    if (head === null) {
-      throw new Error('Unexpected git log output: malformed commit record.');
-    }
-    records.push({
-      sha: head[1]!,
-      authorEmail: head[2]!,
-      authorName: head[3]!,
-      committerEmail: head[4]!,
-      code: head[5]!.trim(),
-      key: head[6]!.trim(),
-      output: head[7]!,
-      message: parts[i + 1]!,
-    });
-  }
-  return records;
+	if (stdout === '') return [];
+	const parts = stdout.split('\u0000');
+	if (parts.shift() !== '') {
+		throw new Error('Unexpected git log output: records must start with a NUL delimiter.');
+	}
+	if (parts.length % 2 !== 0) {
+		throw new Error('Unexpected git log output: malformed commit record.');
+	}
+	const records: CommitState[] = [];
+	for (let i = 0; i < parts.length; i += 2) {
+		const head = RECORD_HEAD.exec(parts[i]!);
+		if (head === null) {
+			throw new Error('Unexpected git log output: malformed commit record.');
+		}
+		records.push({
+			sha: head[1]!,
+			authorEmail: head[2]!,
+			authorName: head[3]!,
+			committerEmail: head[4]!,
+			code: head[5]!.trim(),
+			key: head[6]!.trim(),
+			output: head[7]!,
+			message: parts[i + 1]!,
+		});
+	}
+	return records;
 }
 
 /**
@@ -383,37 +383,37 @@ export function parseCommitRecords(stdout: string): CommitState[] {
  *   changed while it was read, and no commit may be treated as unsigned.
  */
 export function joinCommitRecords(
-  records: CommitState[],
-  headers: Map<string, CommitHeader>,
+	records: CommitState[],
+	headers: Map<string, CommitHeader>,
 ): CommitRecord[] {
-  const shas = new Set(records.map((record) => record.sha));
-  for (const sha of headers.keys()) {
-    if (!shas.has(sha)) {
-      throw new Error(
-        `Git range changed while it was read: commit ${sha} has a header record but no state record.`,
-      );
-    }
-  }
-  return records.map((record) => {
-    const header = headers.get(record.sha);
-    if (header === undefined) {
-      throw new Error(
-        `Git range changed while it was read: commit ${record.sha} has a state record but no header record.`,
-      );
-    }
-    return {
-      sha: record.sha,
-      message: record.message,
-      meta: {
-        authorEmail: record.authorEmail,
-        signed: header.signed,
-        signature: signatureStatus(header.signed, record.code, record.key, record.output),
-        authorName: record.authorName,
-        committerEmail: record.committerEmail,
-        merge: header.merge,
-      },
-    };
-  });
+	const shas = new Set(records.map((record) => record.sha));
+	for (const sha of headers.keys()) {
+		if (!shas.has(sha)) {
+			throw new Error(
+				`Git range changed while it was read: commit ${sha} has a header record but no state record.`,
+			);
+		}
+	}
+	return records.map((record) => {
+		const header = headers.get(record.sha);
+		if (header === undefined) {
+			throw new Error(
+				`Git range changed while it was read: commit ${record.sha} has a state record but no header record.`,
+			);
+		}
+		return {
+			sha: record.sha,
+			message: record.message,
+			meta: {
+				authorEmail: record.authorEmail,
+				signed: header.signed,
+				signature: signatureStatus(header.signed, record.code, record.key, record.output),
+				authorName: record.authorName,
+				committerEmail: record.committerEmail,
+				merge: header.merge,
+			},
+		};
+	});
 }
 
 /**
@@ -435,15 +435,15 @@ export function joinCommitRecords(
  *   changed while it was read.
  */
 export async function readCommitsInRange(range: string): Promise<CommitRecord[]> {
-  assertSafeRef(range);
-  const [headerOutput, stateOutput] = await Promise.all([
-    runGit(['rev-list', '--header', '--reverse', '--no-merges', range, '--']),
-    runGit(['log', '--reverse', '--no-merges', '--no-show-signature', `--format=${RANGE_FORMAT}`, range, '--']),
-  ]);
-  return joinCommitRecords(
-    parseCommitRecords(stateOutput),
-    parseCommitHeaders(headerOutput),
-  );
+	assertSafeRef(range);
+	const [headerOutput, stateOutput] = await Promise.all([
+		runGit(['rev-list', '--header', '--reverse', '--no-merges', range, '--']),
+		runGit(['log', '--reverse', '--no-merges', '--no-show-signature', `--format=${RANGE_FORMAT}`, range, '--']),
+	]);
+	return joinCommitRecords(
+		parseCommitRecords(stateOutput),
+		parseCommitHeaders(headerOutput),
+	);
 }
 
 /**
@@ -467,24 +467,24 @@ export async function readCommitsInRange(range: string): Promise<CommitRecord[]>
  *   missing) or the base is option-shaped.
  */
 export async function inspectHistory(
-  base: string,
+	base: string,
 ): Promise<'complete' | 'incomplete' | 'empty'> {
-  assertSafeRef(base);
-  try {
-    await runGit(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]);
-  } catch (err) {
-    // --verify --quiet exits 1 when the ref does not resolve; any other
-    // failure (outside a repository, git missing) is thrown.
-    if ((err as { code?: number }).code === 1) return 'incomplete';
-    throw err;
-  }
-  const first = await runGit(['rev-list', '--max-count=1', `${base}..HEAD`, '--']);
-  if (first.trim() === '') return 'empty';
-  const shallow = await runGit(['rev-parse', '--is-shallow-repository']);
-  if (shallow.trim() === 'true') {
-    // A commit cut by a shallow clone has no parent for git.
-    const cut = await runGit(['rev-list', '--max-count=1', '--max-parents=0', `${base}..HEAD`, '--']);
-    if (cut.trim() !== '') return 'incomplete';
-  }
-  return 'complete';
+	assertSafeRef(base);
+	try {
+		await runGit(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]);
+	} catch (err) {
+		// --verify --quiet exits 1 when the ref does not resolve; any other
+		// failure (outside a repository, git missing) is thrown.
+		if ((err as { code?: number }).code === 1) return 'incomplete';
+		throw err;
+	}
+	const first = await runGit(['rev-list', '--max-count=1', `${base}..HEAD`, '--']);
+	if (first.trim() === '') return 'empty';
+	const shallow = await runGit(['rev-parse', '--is-shallow-repository']);
+	if (shallow.trim() === 'true') {
+		// A commit cut by a shallow clone has no parent for git.
+		const cut = await runGit(['rev-list', '--max-count=1', '--max-parents=0', `${base}..HEAD`, '--']);
+		if (cut.trim() !== '') return 'incomplete';
+	}
+	return 'complete';
 }

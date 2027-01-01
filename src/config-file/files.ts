@@ -8,12 +8,12 @@ import { access, readFile, stat } from 'node:fs/promises';
  * differently-cased entry such as `.GIT` also matches.
  */
 export async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
+	try {
+		await access(path);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -21,12 +21,12 @@ export async function exists(path: string): Promise<boolean> {
  * config file never matches the walk or an explicit path.
  */
 export async function isFile(path: string): Promise<boolean> {
-  try {
-    const entry = await stat(path);
-    return entry.isFile();
-  } catch {
-    return false;
-  }
+	try {
+		const entry = await stat(path);
+		return entry.isFile();
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -36,15 +36,15 @@ export async function isFile(path: string): Promise<boolean> {
  * context.
  */
 export async function readJsonFile(path: string): Promise<unknown> {
-  const text = await readFile(path, 'utf8');
-  return JSON.parse(text.startsWith('\uFEFF') ? text.slice(1) : text);
+	const text = await readFile(path, 'utf8');
+	return JSON.parse(text.startsWith('\uFEFF') ? text.slice(1) : text);
 }
 
 /**
  * Whether `value` is a non-null, non-array object.
  */
 export function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -52,5 +52,5 @@ export function isObject(value: unknown): value is Record<string, unknown> {
  * property — an inherited name does not count.
  */
 export function hasOwnField(value: unknown, name: string): value is Record<string, unknown> {
-  return isObject(value) && Object.hasOwn(value, name);
+	return isObject(value) && Object.hasOwn(value, name);
 }

@@ -29,33 +29,33 @@ import { maxCommitsRule } from './max-commits.ts';
 
 /** All 27 built-in rules, keyed by name. */
 export const builtinRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
-  ['format', formatRule],
-  ['type-enum', typeEnumRule],
-  ['scope-enum', scopeEnumRule],
-  ['scope-pattern', scopePatternRule],
-  ['scope-required', scopeRequiredRule],
-  ['scope-case', scopeCaseRule],
-  ['subject-max-length', subjectMaxLengthRule],
-  ['subject-min-length', subjectMinLengthRule],
-  ['subject-case', subjectCaseRule],
-  ['subject-no-trailing-period', subjectNoTrailingPeriodRule],
-  ['header-max-length', headerMaxLengthRule],
-  ['message-pattern', messagePatternRule],
-  ['body-required', bodyRequiredRule],
-  ['body-min-length', bodyMinLengthRule],
-  ['body-max-line-length', bodyMaxLineLengthRule],
-  ['footer-leading-blank', footerLeadingBlankRule],
-  ['footer-max-line-length', footerMaxLineLengthRule],
-  ['breaking-change', breakingChangeRule],
-  ['references-required', referencesRequiredRule],
-  ['author-email', authorEmailRule],
-  ['author-name', authorNameRule],
-  ['committer-email', committerEmailRule],
-  ['signed', signedRule],
-  ['signed-off-by', signedOffByRule],
-  ['co-authored-by', coAuthoredByRule],
-  ['agent-attribution', agentAttributionRule],
-  ['max-commits', maxCommitsRule],
+	['format', formatRule],
+	['type-enum', typeEnumRule],
+	['scope-enum', scopeEnumRule],
+	['scope-pattern', scopePatternRule],
+	['scope-required', scopeRequiredRule],
+	['scope-case', scopeCaseRule],
+	['subject-max-length', subjectMaxLengthRule],
+	['subject-min-length', subjectMinLengthRule],
+	['subject-case', subjectCaseRule],
+	['subject-no-trailing-period', subjectNoTrailingPeriodRule],
+	['header-max-length', headerMaxLengthRule],
+	['message-pattern', messagePatternRule],
+	['body-required', bodyRequiredRule],
+	['body-min-length', bodyMinLengthRule],
+	['body-max-line-length', bodyMaxLineLengthRule],
+	['footer-leading-blank', footerLeadingBlankRule],
+	['footer-max-line-length', footerMaxLineLengthRule],
+	['breaking-change', breakingChangeRule],
+	['references-required', referencesRequiredRule],
+	['author-email', authorEmailRule],
+	['author-name', authorNameRule],
+	['committer-email', committerEmailRule],
+	['signed', signedRule],
+	['signed-off-by', signedOffByRule],
+	['co-authored-by', coAuthoredByRule],
+	['agent-attribution', agentAttributionRule],
+	['max-commits', maxCommitsRule],
 ]);
 
 /**
@@ -65,5 +65,5 @@ export const builtinRules: ReadonlyMap<string, Rule> = new Map<string, Rule>([
  * @returns The rule, or `undefined` if no built-in rule has that name.
  */
 export function getRule(name: string): Rule | undefined {
-  return builtinRules.get(name);
+	return builtinRules.get(name);
 }

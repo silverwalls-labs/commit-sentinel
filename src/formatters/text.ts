@@ -11,8 +11,8 @@ import type { ParsedCommit } from '../parser.ts';
  * terminal display (F15).
  */
 export function sanitize(text: string): string {
-  // eslint-disable-next-line no-control-regex
-  return text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '');
+	// eslint-disable-next-line no-control-regex
+	return text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '');
 }
 
 /**
@@ -21,5 +21,5 @@ export function sanitize(text: string): string {
  * where escaping happens.
  */
 export function headerText(commit: ParsedCommit): string {
-  return commit.header.length > 0 ? commit.header : '<empty>';
+	return commit.header.length > 0 ? commit.header : '<empty>';
 }
