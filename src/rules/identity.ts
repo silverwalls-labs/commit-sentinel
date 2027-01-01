@@ -14,9 +14,9 @@
  *   with several `@` stays accepted.
  */
 export function isNameAndEmail(value: string): boolean {
-  const match = /^[^<>\r\n]+ <([^\s<>]+)>$/.exec(value);
-  if (match === null) return false;
-  const address = match[1]!;
-  const at = address.indexOf('@', 1);
-  return at !== -1 && at < address.length - 1;
+	const match = /^[^<>\r\n]+ <([^\s<>]+)>$/.exec(value);
+	if (match === null) return false;
+	const address = match[1]!;
+	const at = address.indexOf('@', 1);
+	return at !== -1 && at < address.length - 1;
 }

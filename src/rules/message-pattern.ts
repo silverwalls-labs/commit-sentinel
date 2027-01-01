@@ -13,36 +13,36 @@ import { checkPatternOption, compilePattern, type PatternOptions } from './patte
  * would take quadratic time on long runs of spaces.
  */
 function cleanedMessage(raw: string): string {
-  return raw
-    .split('\n')
-    .map((line) => line.trimEnd())
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+	return raw
+		.split('\n')
+		.map((line) => line.trimEnd())
+		.join('\n')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
 }
 
 export const messagePatternRule = defineRule<PatternOptions>({
-  meta: {
-    name: 'message-pattern',
-    description: 'Message must match the specified pattern',
-    category: 'format',
-    requiresGit: false,
-    defaultSeverity: 'error',
-  },
-  validateOptions(options) {
-    return checkPatternOption('message-pattern', options.pattern);
-  },
-  validate({ commit, options }) {
-    if (options.pattern === undefined) return [];
-    const compiled = compilePattern('message-pattern', options.pattern);
-    if (!(compiled instanceof RegExp)) return [compiled];
-    if (compiled.test(cleanedMessage(commit.raw))) return [];
-    return [
-      {
-        message: `Commit message does not match pattern /${compiled.source}/.`,
-        suggestion:
-          'The pattern is tested against the whole message, from the header to the last footer.',
-      },
-    ];
-  },
+	meta: {
+		name: 'message-pattern',
+		description: 'Message must match the specified pattern',
+		category: 'format',
+		requiresGit: false,
+		defaultSeverity: 'error',
+	},
+	validateOptions(options) {
+		return checkPatternOption('message-pattern', options.pattern);
+	},
+	validate({ commit, options }) {
+		if (options.pattern === undefined) return [];
+		const compiled = compilePattern('message-pattern', options.pattern);
+		if (!(compiled instanceof RegExp)) return [compiled];
+		if (compiled.test(cleanedMessage(commit.raw))) return [];
+		return [
+			{
+				message: `Commit message does not match pattern /${compiled.source}/.`,
+				suggestion:
+					'The pattern is tested against the whole message, from the header to the last footer.',
+			},
+		];
+	},
 });

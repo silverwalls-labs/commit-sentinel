@@ -6,85 +6,85 @@ import type { PatternOptions } from '../../../src/rules/pattern.ts';
 import { checkMessage } from '../../helpers/rule.ts';
 
 const run = (git: GitMeta | null, options: PatternOptions) =>
-  checkMessage(authorNameRule, 'feat: add login', options, git);
+	checkMessage(authorNameRule, 'feat: add login', options, git);
 
 describe('author-name rule', () => {
-  it('returns empty when git is null', () => {
-    const problems = run(null, { pattern: '^\\S+ \\S+$' });
-    assert.equal(problems.length, 0);
-  });
+	it('returns empty when git is null', () => {
+		const problems = run(null, { pattern: '^\\S+ \\S+$' });
+		assert.equal(problems.length, 0);
+	});
 
-  it('accepts a name matching the pattern', () => {
-    const problems = run(
-      { authorEmail: 'ada@example.com', authorName: 'Ada Lovelace', signed: false },
-      { pattern: '^\\S+ \\S+$' },
-    );
-    assert.equal(problems.length, 0);
-  });
+	it('accepts a name matching the pattern', () => {
+		const problems = run(
+			{ authorEmail: 'ada@example.com', authorName: 'Ada Lovelace', signed: false },
+			{ pattern: '^\\S+ \\S+$' },
+		);
+		assert.equal(problems.length, 0);
+	});
 
-  it('rejects a name not matching the pattern with the exact message', () => {
-    const problems = run(
-      { authorEmail: 'ada@example.com', authorName: 'root', signed: false },
-      { pattern: '^\\S+ \\S+$' },
-    );
-    assert.equal(problems.length, 1);
-    assert.equal(problems[0]!.message, 'Author name "root" does not match pattern /^\\S+ \\S+$/.');
-    assert.equal(
-      problems[0]!.suggestion,
-      'Configure your git name with: git config user.name "<Your Name>".',
-    );
-  });
+	it('rejects a name not matching the pattern with the exact message', () => {
+		const problems = run(
+			{ authorEmail: 'ada@example.com', authorName: 'root', signed: false },
+			{ pattern: '^\\S+ \\S+$' },
+		);
+		assert.equal(problems.length, 1);
+		assert.equal(problems[0]!.message, 'Author name "root" does not match pattern /^\\S+ \\S+$/.');
+		assert.equal(
+			problems[0]!.suggestion,
+			'Configure your git name with: git config user.name "<Your Name>".',
+		);
+	});
 
-  it('returns empty when the metadata has no author name', () => {
-    const problems = run(
-      { authorEmail: 'ada@example.com', signed: false },
-      { pattern: '^\\S+ \\S+$' },
-    );
-    assert.equal(problems.length, 0);
-  });
+	it('returns empty when the metadata has no author name', () => {
+		const problems = run(
+			{ authorEmail: 'ada@example.com', signed: false },
+			{ pattern: '^\\S+ \\S+$' },
+		);
+		assert.equal(problems.length, 0);
+	});
 
-  it('reports an invalid regex as a problem instead of throwing', () => {
-    const problems = run(
-      { authorEmail: 'ada@example.com', authorName: 'Ada Lovelace', signed: false },
-      { pattern: '(' },
-    );
-    assert.equal(problems.length, 1);
-    assert.equal(problems[0]!.message, 'Invalid author-name pattern: "(".');
-  });
+	it('reports an invalid regex as a problem instead of throwing', () => {
+		const problems = run(
+			{ authorEmail: 'ada@example.com', authorName: 'Ada Lovelace', signed: false },
+			{ pattern: '(' },
+		);
+		assert.equal(problems.length, 1);
+		assert.equal(problems[0]!.message, 'Invalid author-name pattern: "(".');
+	});
 
-  it('reports an invalid pattern even when the field is absent', () => {
-    const problems = run({ authorEmail: 'ada@example.com', signed: false }, { pattern: '(' });
-    assert.equal(problems.length, 1);
-    assert.match(problems[0]!.message, /Invalid author-name pattern/);
-  });
+	it('reports an invalid pattern even when the field is absent', () => {
+		const problems = run({ authorEmail: 'ada@example.com', signed: false }, { pattern: '(' });
+		assert.equal(problems.length, 1);
+		assert.match(problems[0]!.message, /Invalid author-name pattern/);
+	});
 
-  it('defaults to matching any name', () => {
-    const problems = run({ authorEmail: 'ada@example.com', authorName: 'root', signed: false }, {});
-    assert.equal(problems.length, 0);
-  });
+	it('defaults to matching any name', () => {
+		const problems = run({ authorEmail: 'ada@example.com', authorName: 'root', signed: false }, {});
+		assert.equal(problems.length, 0);
+	});
 
-  describe('validateOptions', () => {
-    it('returns empty for valid pattern', () => {
-      assert.equal(authorNameRule.validateOptions!({ pattern: '^\\S+ \\S+$' }).length, 0);
-    });
+	describe('validateOptions', () => {
+		it('returns empty for valid pattern', () => {
+			assert.equal(authorNameRule.validateOptions!({ pattern: '^\\S+ \\S+$' }).length, 0);
+		});
 
-    it('returns empty for default options', () => {
-      assert.equal(authorNameRule.validateOptions!({}).length, 0);
-    });
+		it('returns empty for default options', () => {
+			assert.equal(authorNameRule.validateOptions!({}).length, 0);
+		});
 
-    it('reports invalid regex', () => {
-      const problems = authorNameRule.validateOptions!({ pattern: '[invalid' });
-      assert.equal(problems.length, 1);
-      assert.equal(problems[0]!.message, 'Invalid author-name pattern: "[invalid".');
-    });
+		it('reports invalid regex', () => {
+			const problems = authorNameRule.validateOptions!({ pattern: '[invalid' });
+			assert.equal(problems.length, 1);
+			assert.equal(problems[0]!.message, 'Invalid author-name pattern: "[invalid".');
+		});
 
-    it('reports non-string pattern', () => {
-      const problems = authorNameRule.validateOptions!({ pattern: 42 as unknown as string });
-      assert.equal(problems.length, 1);
-      assert.equal(
-        problems[0]!.message,
-        'Invalid author-name pattern: "42". "pattern" must be a string.',
-      );
-    });
-  });
+		it('reports non-string pattern', () => {
+			const problems = authorNameRule.validateOptions!({ pattern: 42 as unknown as string });
+			assert.equal(problems.length, 1);
+			assert.equal(
+				problems[0]!.message,
+				'Invalid author-name pattern: "42". "pattern" must be a string.',
+			);
+		});
+	});
 });

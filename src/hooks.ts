@@ -8,12 +8,12 @@ import { runGit } from './git.ts';
  * will leave the repository.
  */
 async function isFile(path: string): Promise<boolean> {
-  try {
-    const entry = await stat(path);
-    return entry.isFile();
-  } catch {
-    return false;
-  }
+	try {
+		const entry = await stat(path);
+		return entry.isFile();
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -45,12 +45,12 @@ Husky and lefthook: https://github.com/silverwalls-labs/commit-sentinel/blob/mai
 
 /** What `locateHooks` found out about the repository around `dir`. */
 interface HooksLocation {
-  /** Root of the working tree (`git rev-parse --show-toplevel`). */
-  toplevel: string;
-  /** The `commit-msg` hook in the repository's own hooks directory. */
-  path: string;
-  /** The hooks directory git really runs (`git rev-parse --git-path hooks`). */
-  hooksDir: string;
+	/** Root of the working tree (`git rev-parse --show-toplevel`). */
+	toplevel: string;
+	/** The `commit-msg` hook in the repository's own hooks directory. */
+	path: string;
+	/** The hooks directory git really runs (`git rev-parse --git-path hooks`). */
+	hooksDir: string;
 }
 
 /**
@@ -67,23 +67,23 @@ interface HooksLocation {
  * with a broken git config, or when git is not installed at all.
  */
 async function locateHooks(dir: string): Promise<HooksLocation> {
-  let stdout: string;
-  try {
-    stdout = await runGit(['rev-parse', '--show-toplevel', '--git-common-dir', '--git-path', 'hooks'], dir);
-  } catch (err) {
-    const error = err as Error & { stderr?: string };
-    // git explains rejections on stderr; a git that is not installed rejects
-    // with an empty stderr, so fall back to the error message.
-    const detail = (error.stderr || '').trim() || error.message;
-    throw new Error(`Cannot find a git working tree in ${dir}: ${detail}`);
-  }
-  const [toplevel, commonDir, hooksPath] = stdout.split('\n');
-  const ownHooksDir = resolve(dir, commonDir, 'hooks');
-  return {
-    toplevel,
-    path: join(ownHooksDir, 'commit-msg'),
-    hooksDir: resolve(dir, hooksPath),
-  };
+	let stdout: string;
+	try {
+		stdout = await runGit(['rev-parse', '--show-toplevel', '--git-common-dir', '--git-path', 'hooks'], dir);
+	} catch (err) {
+		const error = err as Error & { stderr?: string };
+		// git explains rejections on stderr; a git that is not installed rejects
+		// with an empty stderr, so fall back to the error message.
+		const detail = (error.stderr || '').trim() || error.message;
+		throw new Error(`Cannot find a git working tree in ${dir}: ${detail}`);
+	}
+	const [toplevel, commonDir, hooksPath] = stdout.split('\n');
+	const ownHooksDir = resolve(dir, commonDir, 'hooks');
+	return {
+		toplevel,
+		path: join(ownHooksDir, 'commit-msg'),
+		hooksDir: resolve(dir, hooksPath),
+	};
 }
 
 /** The state of the entry at the hook path. */
@@ -96,34 +96,34 @@ type HookState = 'none' | 'ours' | 'other';
  * script is simply not ours, and must never be overwritten or removed.
  */
 async function hookState(path: string): Promise<HookState> {
-  try {
-    await lstat(path);
-  } catch {
-    return 'none';
-  }
-  try {
-    return (await readFile(path, 'utf8')) === HOOK_SCRIPT ? 'ours' : 'other';
-  } catch {
-    return 'other';
-  }
+	try {
+		await lstat(path);
+	} catch {
+		return 'none';
+	}
+	try {
+		return (await readFile(path, 'utf8')) === HOOK_SCRIPT ? 'ours' : 'other';
+	} catch {
+		return 'other';
+	}
 }
 
 /** Build one of the two `installHook` errors: the reason, an empty line, the help. */
 function installError(firstLine: string): Error {
-  return new Error(`${firstLine}\n\n${INSTALL_HELP}`);
+	return new Error(`${firstLine}\n\n${INSTALL_HELP}`);
 }
 
 /** The result of {@link installHook}. */
 export interface InstallResult {
-  /** Absolute path of the `commit-msg` hook. */
-  path: string;
-  /** `true` when the hook was written, `false` when ours was already there. */
-  created: boolean;
-  /**
-   * The toplevel when `<toplevel>/node_modules/.bin/commit-sentinel` is not a
-   * file — the hook then relies on a global install — otherwise `null`.
-   */
-  toolMissingIn: string | null;
+	/** Absolute path of the `commit-msg` hook. */
+	path: string;
+	/** `true` when the hook was written, `false` when ours was already there. */
+	created: boolean;
+	/**
+	 * The toplevel when `<toplevel>/node_modules/.bin/commit-sentinel` is not a
+	 * file — the hook then relies on a global install — otherwise `null`.
+	 */
+	toolMissingIn: string | null;
 }
 
 /**
@@ -143,36 +143,36 @@ export interface InstallResult {
  * hooks directory, or when a foreign entry sits at the hook path.
  */
 export async function installHook(dir: string): Promise<InstallResult> {
-  const { toplevel, path, hooksDir } = await locateHooks(dir);
-  if (dirname(path) !== hooksDir) {
-    throw installError(
-      `Git reads its hooks from another directory here, so nothing was installed: ${hooksDir}`,
-    );
-  }
-  const state = await hookState(path);
-  if (state === 'other') {
-    throw installError(`A different commit-msg hook already exists and was not changed: ${path}`);
-  }
-  let created = false;
-  if (state === 'none') {
-    // `wx` never overwrites a file that appeared after the check above.
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, HOOK_SCRIPT, { flag: 'wx' });
-    created = true;
-  }
-  await chmod(path, 0o755);
-  const toolMissingIn = (await isFile(join(toplevel, 'node_modules', '.bin', 'commit-sentinel')))
-    ? null
-    : toplevel;
-  return { path, created, toolMissingIn };
+	const { toplevel, path, hooksDir } = await locateHooks(dir);
+	if (dirname(path) !== hooksDir) {
+		throw installError(
+			`Git reads its hooks from another directory here, so nothing was installed: ${hooksDir}`,
+		);
+	}
+	const state = await hookState(path);
+	if (state === 'other') {
+		throw installError(`A different commit-msg hook already exists and was not changed: ${path}`);
+	}
+	let created = false;
+	if (state === 'none') {
+		// `wx` never overwrites a file that appeared after the check above.
+		await mkdir(dirname(path), { recursive: true });
+		await writeFile(path, HOOK_SCRIPT, { flag: 'wx' });
+		created = true;
+	}
+	await chmod(path, 0o755);
+	const toolMissingIn = (await isFile(join(toplevel, 'node_modules', '.bin', 'commit-sentinel')))
+		? null
+		: toplevel;
+	return { path, created, toolMissingIn };
 }
 
 /** The result of {@link uninstallHook}. */
 export interface UninstallResult {
-  /** Absolute path of the `commit-msg` hook. */
-  path: string;
-  /** `true` when our hook was removed, `false` when nothing was installed. */
-  removed: boolean;
+	/** Absolute path of the `commit-msg` hook. */
+	path: string;
+	/** `true` when our hook was removed, `false` when nothing was installed. */
+	removed: boolean;
 }
 
 /**
@@ -192,14 +192,14 @@ export interface UninstallResult {
  * the hook path is not ours.
  */
 export async function uninstallHook(dir: string): Promise<UninstallResult> {
-  const { path } = await locateHooks(dir);
-  const state = await hookState(path);
-  if (state === 'none') return { path, removed: false };
-  if (state === 'other') {
-    throw new Error(
-      `The commit-msg hook was not installed by commit-sentinel, or was changed since, and was not removed: ${path}`,
-    );
-  }
-  await unlink(path);
-  return { path, removed: true };
+	const { path } = await locateHooks(dir);
+	const state = await hookState(path);
+	if (state === 'none') return { path, removed: false };
+	if (state === 'other') {
+		throw new Error(
+			`The commit-msg hook was not installed by commit-sentinel, or was changed since, and was not removed: ${path}`,
+		);
+	}
+	await unlink(path);
+	return { path, removed: true };
 }

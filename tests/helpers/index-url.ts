@@ -6,5 +6,5 @@ import { pathToFileURL } from 'node:url';
  * need to `import { defineRule }` from the source tree.
  */
 export const INDEX_URL = pathToFileURL(
-  resolve(import.meta.dirname, '..', '..', 'src', 'index.ts'),
+	resolve(import.meta.dirname, '..', '..', 'src', 'index.ts'),
 ).href;

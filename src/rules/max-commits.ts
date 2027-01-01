@@ -12,26 +12,26 @@ const DEFAULT_MAX = 10;
  * enumerated with `git rev-list --no-merges` (see `listCommitsInRange`).
  */
 export const maxCommitsRule = defineRule<MaxOptions>({
-  meta: {
-    name: 'max-commits',
-    description: 'Range must not contain more than the maximum number of commits',
-    category: 'git',
-    requiresGit: false,
-    defaultSeverity: 'error',
-  },
-  validateOptions: checkMaxOption,
-  // Range-scoped: per-commit validation never reports anything.
-  validate() {
-    return [];
-  },
-  checkRange({ range, commitCount, options }) {
-    const max = options.max ?? DEFAULT_MAX;
-    if (commitCount <= max) return [];
-    return [
-      {
-        message: `Range ${range} contains ${commitCount} commits, exceeds maximum of ${max}.`,
-        suggestion: `Squash or split the branch so the range has at most ${max} commits (merge commits are not counted).`,
-      },
-    ];
-  },
+	meta: {
+		name: 'max-commits',
+		description: 'Range must not contain more than the maximum number of commits',
+		category: 'git',
+		requiresGit: false,
+		defaultSeverity: 'error',
+	},
+	validateOptions: checkMaxOption,
+	// Range-scoped: per-commit validation never reports anything.
+	validate() {
+		return [];
+	},
+	checkRange({ range, commitCount, options }) {
+		const max = options.max ?? DEFAULT_MAX;
+		if (commitCount <= max) return [];
+		return [
+			{
+				message: `Range ${range} contains ${commitCount} commits, exceeds maximum of ${max}.`,
+				suggestion: `Squash or split the branch so the range has at most ${max} commits (merge commits are not counted).`,
+			},
+		];
+	},
 });

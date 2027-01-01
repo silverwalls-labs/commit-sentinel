@@ -3,16 +3,16 @@ export type { ParsedCommit, Footer } from './parser.ts';
 export type { GitMeta, CommitRecord, SignatureStatus } from './git.ts';
 export type { IgnorePredicate, ResolvedIgnore } from './ignores.ts';
 export type {
-  Rule,
-  RuleMeta,
-  RuleContext,
-  RangeRuleContext,
-  RangeCommit,
-  RuleProblem,
-  RuleConfig,
-  RuleCategory,
-  Severity,
-  ActiveSeverity,
+	Rule,
+	RuleMeta,
+	RuleContext,
+	RangeRuleContext,
+	RangeCommit,
+	RuleProblem,
+	RuleConfig,
+	RuleCategory,
+	Severity,
+	ActiveSeverity,
 } from './rules/types.ts';
 export type { UserConfig } from './config/define-config.ts';
 export type { Preset } from './config/presets.ts';

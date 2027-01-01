@@ -7,7 +7,7 @@ const URL_RE = /https?:\/\/\S+/g;
  * masked — a line that is too long without its URLs still violates.
  */
 export function lineExceedsMax(line: string, max: number): boolean {
-  if (line.length <= max) return false;
-  // When no URL is removed, stripped === line and the comparison still holds.
-  return line.replace(URL_RE, '').length > max;
+	if (line.length <= max) return false;
+	// When no URL is removed, stripped === line and the comparison still holds.
+	return line.replace(URL_RE, '').length > max;
 }

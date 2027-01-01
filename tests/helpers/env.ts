@@ -12,14 +12,14 @@ export const COLOR_VARS = ['NO_COLOR', 'FORCE_COLOR'] as const;
  * exactly, unset ones included.
  */
 export function saveEnv(names: readonly string[]): () => void {
-  const saved = new Map<string, string | undefined>();
-  for (const name of names) saved.set(name, process.env[name]);
-  return () => {
-    for (const [name, value] of saved) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
-  };
+	const saved = new Map<string, string | undefined>();
+	for (const name of names) saved.set(name, process.env[name]);
+	return () => {
+		for (const [name, value] of saved) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
+	};
 }
 
 /**
@@ -29,14 +29,14 @@ export function saveEnv(names: readonly string[]): () => void {
  * does nothing.
  */
 export function useCleanEnv(names: readonly string[]): void {
-  let restore: (() => void) | undefined;
-  beforeEach(() => {
-    restore = saveEnv(names);
-    for (const name of names) delete process.env[name];
-  });
-  afterEach(() => {
-    const saved = restore;
-    restore = undefined;
-    saved?.();
-  });
+	let restore: (() => void) | undefined;
+	beforeEach(() => {
+		restore = saveEnv(names);
+		for (const name of names) delete process.env[name];
+	});
+	afterEach(() => {
+		const saved = restore;
+		restore = undefined;
+		saved?.();
+	});
 }

@@ -19,284 +19,284 @@ import { useTempDir } from '../helpers/temp-dir.ts';
 clearCiEnv();
 
 describe('CLI run()', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-cli-', (path) => {
-    dir = path;
-  });
+	useTempDir('commit-sentinel-cli-', (path) => {
+		dir = path;
+	});
 
-  it('prints help and exits 0', async () => {
-    const result = await run(['--help']);
-    assert.equal(result.exitCode, 0);
-    assert.match(result.stdout, /Usage: commit-sentinel/);
-    assert.match(result.stdout, /--preset <name>/);
-  });
+	it('prints help and exits 0', async () => {
+		const result = await run(['--help']);
+		assert.equal(result.exitCode, 0);
+		assert.match(result.stdout, /Usage: commit-sentinel/);
+		assert.match(result.stdout, /--preset <name>/);
+	});
 
-  it('prints version and exits 0', async () => {
-    const result = await run(['--version']);
-    assert.equal(result.exitCode, 0);
-    assert.match(result.stdout, new RegExp(VERSION.replace(/\./g, '\\.')));
-  });
+	it('prints version and exits 0', async () => {
+		const result = await run(['--version']);
+		assert.equal(result.exitCode, 0);
+		assert.match(result.stdout, new RegExp(VERSION.replace(/\./g, '\\.')));
+	});
 
-  it('exits 1 for unknown flags', async () => {
-    const result = await run(['--bad-flag']);
-    assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, /Unknown/i);
-  });
+	it('exits 1 for unknown flags', async () => {
+		const result = await run(['--bad-flag']);
+		assert.equal(result.exitCode, 1);
+		assert.match(result.stderr, /Unknown/i);
+	});
 
-  it('exits 0 for valid message', async () => {
-    const result = await run(['--message', 'chore: bootstrap project']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-  });
+	it('exits 0 for valid message', async () => {
+		const result = await run(['--message', 'chore: bootstrap project']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+	});
 
-  it('accepts revert type with the conventional preset', async () => {
-    const configPath = join(dir, 'conventional.config.ts');
-    await writeFile(configPath, `export default { extends: 'conventional' };`);
+	it('accepts revert type with the conventional preset', async () => {
+		const configPath = join(dir, 'conventional.config.ts');
+		await writeFile(configPath, `export default { extends: 'conventional' };`);
 
-    const result = await run(['--message', 'revert: undo the login change', '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-  });
+		const result = await run(['--message', 'revert: undo the login change', '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+	});
 
-  it('applies a .json config passed with --config', async () => {
-    const configPath = join(dir, 'subject-max.config.json');
-    await writeFile(
-      configPath,
-      JSON.stringify({
-        extends: 'strict',
-        rules: { 'subject-max-length': ['error', { max: 5 }] },
-      }),
-    );
+	it('applies a .json config passed with --config', async () => {
+		const configPath = join(dir, 'subject-max.config.json');
+		await writeFile(
+			configPath,
+			JSON.stringify({
+				extends: 'strict',
+				rules: { 'subject-max-length': ['error', { max: 5 }] },
+			}),
+		);
 
-    // 'feat: add login' passes the strict preset but not this config.
-    const result = await run(['--message', 'feat: add login', '--config', configPath]);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /\[subject-max-length\]/);
-  });
+		// 'feat: add login' passes the strict preset but not this config.
+		const result = await run(['--message', 'feat: add login', '--config', configPath]);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /\[subject-max-length\]/);
+	});
 
-  it('hardened preset rejects a scope-less, body-less message', async () => {
-    const configPath = join(dir, 'hardened.config.ts');
-    await writeFile(configPath, `export default { extends: 'hardened' };`);
+	it('hardened preset rejects a scope-less, body-less message', async () => {
+		const configPath = join(dir, 'hardened.config.ts');
+		await writeFile(configPath, `export default { extends: 'hardened' };`);
 
-    const result = await run(['--message', 'feat: add login', '--config', configPath]);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /scope-required/);
-    assert.match(result.stderr, /body-required/);
-  });
+		const result = await run(['--message', 'feat: add login', '--config', configPath]);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /scope-required/);
+		assert.match(result.stderr, /body-required/);
+	});
 
-  it('hardened preset accepts a fully compliant message', async () => {
-    const configPath = join(dir, 'hardened.config.ts');
-    await writeFile(configPath, `export default { extends: 'hardened' };`);
+	it('hardened preset accepts a fully compliant message', async () => {
+		const configPath = join(dir, 'hardened.config.ts');
+		await writeFile(configPath, `export default { extends: 'hardened' };`);
 
-    const message =
-      'feat(api): add login\n\nAdd the login flow with session handling.\n\nRefs #42\nSigned-off-by: Ada Lovelace <ada@example.com>';
-    const result = await run(['--message', message, '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-  });
+		const message =
+			'feat(api): add login\n\nAdd the login flow with session handling.\n\nRefs #42\nSigned-off-by: Ada Lovelace <ada@example.com>';
+		const result = await run(['--message', message, '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+	});
 
-  it('hardened preset accepts the GitHub squash message of compliant commits', async () => {
-    const configPath = join(dir, 'hardened.config.ts');
-    await writeFile(configPath, `export default { extends: 'hardened' };`);
+	it('hardened preset accepts the GitHub squash message of compliant commits', async () => {
+		const configPath = join(dir, 'hardened.config.ts');
+		await writeFile(configPath, `export default { extends: 'hardened' };`);
 
-    const signOff = 'Signed-off-by: Ada Lovelace <ada@example.com>';
-    const message =
-      'feat(api): add login (#42)\n\n' +
-      `* feat(api): add login\n\nAdd the login flow with session handling.\n\nRefs: #42\n${signOff}\n\n` +
-      `* test(api): cover login\n\nTest the login flow with a session.\n\nRefs: #42\n${signOff}\n\n` +
-      `---------\n\n${signOff}`;
-    const result = await run(['--message', message, '--config', configPath]);
-    assert.equal(result.stderr, '');
-    assert.equal(result.exitCode, 0);
-  });
+		const signOff = 'Signed-off-by: Ada Lovelace <ada@example.com>';
+		const message =
+			'feat(api): add login (#42)\n\n' +
+			`* feat(api): add login\n\nAdd the login flow with session handling.\n\nRefs: #42\n${signOff}\n\n` +
+			`* test(api): cover login\n\nTest the login flow with a session.\n\nRefs: #42\n${signOff}\n\n` +
+			`---------\n\n${signOff}`;
+		const result = await run(['--message', message, '--config', configPath]);
+		assert.equal(result.stderr, '');
+		assert.equal(result.exitCode, 0);
+	});
 
-  it('accepts revert type in the strict preset', async () => {
-    const configPath = join(dir, 'strict.config.ts');
-    await writeFile(configPath, `export default { extends: 'strict' };`);
+	it('accepts revert type in the strict preset', async () => {
+		const configPath = join(dir, 'strict.config.ts');
+		await writeFile(configPath, `export default { extends: 'strict' };`);
 
-    const result = await run(['--message', 'revert: undo the login change', '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-  });
+		const result = await run(['--message', 'revert: undo the login change', '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+	});
 
-  it('rejects a trailing period in the conventional preset', async () => {
-    const configPath = join(dir, 'conventional.config.ts');
-    await writeFile(configPath, `export default { extends: 'conventional' };`);
+	it('rejects a trailing period in the conventional preset', async () => {
+		const configPath = join(dir, 'conventional.config.ts');
+		await writeFile(configPath, `export default { extends: 'conventional' };`);
 
-    const result = await run(['--message', 'feat: add login.', '--config', configPath]);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /subject-no-trailing-period/);
-  });
+		const result = await run(['--message', 'feat: add login.', '--config', configPath]);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /subject-no-trailing-period/);
+	});
 
-  it('rejects a too-short body in the hardened preset', async () => {
-    const configPath = join(dir, 'hardened.config.ts');
-    await writeFile(configPath, `export default { extends: 'hardened' };`);
+	it('rejects a too-short body in the hardened preset', async () => {
+		const configPath = join(dir, 'hardened.config.ts');
+		await writeFile(configPath, `export default { extends: 'hardened' };`);
 
-    const result = await run(['--message', 'feat(api): add login\n\nTiny body.', '--config', configPath]);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /body-min-length/);
-  });
+		const result = await run(['--message', 'feat(api): add login\n\nTiny body.', '--config', configPath]);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /body-min-length/);
+	});
 
-  it('angular preset rejects an uppercase scope', async () => {
-    const configPath = join(dir, 'angular.config.ts');
-    await writeFile(configPath, `export default { extends: 'angular' };`);
+	it('angular preset rejects an uppercase scope', async () => {
+		const configPath = join(dir, 'angular.config.ts');
+		await writeFile(configPath, `export default { extends: 'angular' };`);
 
-    const result = await run(['--message', 'feat(API): add x', '--config', configPath]);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /scope-case/);
-  });
+		const result = await run(['--message', 'feat(API): add x', '--config', configPath]);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /scope-case/);
+	});
 
-  it('angular preset rejects a breaking marker without a footer', async () => {
-    const configPath = join(dir, 'angular.config.ts');
-    await writeFile(configPath, `export default { extends: 'angular' };`);
+	it('angular preset rejects a breaking marker without a footer', async () => {
+		const configPath = join(dir, 'angular.config.ts');
+		await writeFile(configPath, `export default { extends: 'angular' };`);
 
-    const result = await run(['--message', 'feat!: add x', '--config', configPath]);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /breaking-change/);
-  });
+		const result = await run(['--message', 'feat!: add x', '--config', configPath]);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /breaking-change/);
+	});
 
-  it('angular preset accepts a breaking marker with a footer', async () => {
-    const configPath = join(dir, 'angular.config.ts');
-    await writeFile(configPath, `export default { extends: 'angular' };`);
+	it('angular preset accepts a breaking marker with a footer', async () => {
+		const configPath = join(dir, 'angular.config.ts');
+		await writeFile(configPath, `export default { extends: 'angular' };`);
 
-    const message = 'feat!: drop API\n\nBREAKING CHANGE: removed /v1';
-    const result = await run(['--message', message, '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-  });
+		const message = 'feat!: drop API\n\nBREAKING CHANGE: removed /v1';
+		const result = await run(['--message', message, '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+	});
 
-  it('angular preset accepts a breaking footer without the marker', async () => {
-    const configPath = join(dir, 'angular.config.ts');
-    await writeFile(configPath, `export default { extends: 'angular' };`);
+	it('angular preset accepts a breaking footer without the marker', async () => {
+		const configPath = join(dir, 'angular.config.ts');
+		await writeFile(configPath, `export default { extends: 'angular' };`);
 
-    const message = 'feat: drop API\n\nBREAKING CHANGE: removed /v1';
-    const result = await run(['--message', message, '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-  });
+		const message = 'feat: drop API\n\nBREAKING CHANGE: removed /v1';
+		const result = await run(['--message', message, '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+	});
 
-  it('angular preset accepts a trailing ! in the subject', async () => {
-    const configPath = join(dir, 'angular.config.ts');
-    await writeFile(configPath, `export default { extends: 'angular' };`);
+	it('angular preset accepts a trailing ! in the subject', async () => {
+		const configPath = join(dir, 'angular.config.ts');
+		await writeFile(configPath, `export default { extends: 'angular' };`);
 
-    const result = await run(['--message', 'feat: add login!', '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-  });
+		const result = await run(['--message', 'feat: add login!', '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+	});
 
-  it('conventional preset accepts an uppercase scope and a breaking marker', async () => {
-    const configPath = join(dir, 'conventional.config.ts');
-    await writeFile(configPath, `export default { extends: 'conventional' };`);
+	it('conventional preset accepts an uppercase scope and a breaking marker', async () => {
+		const configPath = join(dir, 'conventional.config.ts');
+		await writeFile(configPath, `export default { extends: 'conventional' };`);
 
-    const upperScope = await run(['--message', 'feat(API): add x', '--config', configPath]);
-    assert.equal(upperScope.exitCode, 0);
-    const breaking = await run(['--message', 'feat!: add x', '--config', configPath]);
-    assert.equal(breaking.exitCode, 0);
-  });
+		const upperScope = await run(['--message', 'feat(API): add x', '--config', configPath]);
+		assert.equal(upperScope.exitCode, 0);
+		const breaking = await run(['--message', 'feat!: add x', '--config', configPath]);
+		assert.equal(breaking.exitCode, 0);
+	});
 
-  it('exits 2 for invalid message', async () => {
-    const result = await run(['--message', 'bad message']);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /Invalid commit message/);
-  });
+	it('exits 2 for invalid message', async () => {
+		const result = await run(['--message', 'bad message']);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /Invalid commit message/);
+	});
 
-  it('reads from a file', async () => {
-    const messageFile = join(dir, 'message.txt');
-    await writeFile(messageFile, 'fix: handle edge case\n', 'utf8');
+	it('reads from a file', async () => {
+		const messageFile = join(dir, 'message.txt');
+		await writeFile(messageFile, 'fix: handle edge case\n', 'utf8');
 
-    const result = await run(['--file', messageFile]);
-    assert.equal(result.exitCode, 0);
-  });
+		const result = await run(['--file', messageFile]);
+		assert.equal(result.exitCode, 0);
+	});
 
-  it('rejects multiple sources', async () => {
-    const result = await run(['--message', 'feat: x', '--stdin']);
-    assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, /Choose only one/);
-  });
+	it('rejects multiple sources', async () => {
+		const result = await run(['--message', 'feat: x', '--stdin']);
+		assert.equal(result.exitCode, 1);
+		assert.match(result.stderr, /Choose only one/);
+	});
 
-  it('rejects combining --json and --sarif', async () => {
-    const result = await run(['--message', 'feat: add login', '--json', '--sarif']);
-    assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, /Cannot use both/);
-  });
+	it('rejects combining --json and --sarif', async () => {
+		const result = await run(['--message', 'feat: add login', '--json', '--sarif']);
+		assert.equal(result.exitCode, 1);
+		assert.match(result.stderr, /Cannot use both/);
+	});
 
-  it('outputs JSON with --json flag', async () => {
-    const result = await run(['--message', 'feat: add login', '--json']);
-    assert.equal(result.exitCode, 0);
-    const parsed = JSON.parse(result.stdout);
-    assert.equal(parsed.valid, true);
-  });
+	it('outputs JSON with --json flag', async () => {
+		const result = await run(['--message', 'feat: add login', '--json']);
+		assert.equal(result.exitCode, 0);
+		const parsed = JSON.parse(result.stdout);
+		assert.equal(parsed.valid, true);
+	});
 
-  it('outputs SARIF with --sarif flag', async () => {
-    const result = await run(['--message', 'feat: add login', '--sarif']);
-    assert.equal(result.exitCode, 0);
-    const sarif = JSON.parse(result.stdout);
-    assert.equal(sarif.version, '2.1.0');
-  });
+	it('outputs SARIF with --sarif flag', async () => {
+		const result = await run(['--message', 'feat: add login', '--sarif']);
+		assert.equal(result.exitCode, 0);
+		const sarif = JSON.parse(result.stdout);
+		assert.equal(sarif.version, '2.1.0');
+	});
 
-  it('exits 1 when file does not exist', async () => {
-    const result = await run(['--file', join(dir, 'nonexistent.txt')]);
-    assert.equal(result.exitCode, 1);
-    assert.ok(result.stderr.length > 0);
-  });
+	it('exits 1 when file does not exist', async () => {
+		const result = await run(['--file', join(dir, 'nonexistent.txt')]);
+		assert.equal(result.exitCode, 1);
+		assert.ok(result.stderr.length > 0);
+	});
 
-  it('validates a range of commits', async () => {
-    const result = await run(['--range', 'HEAD~1..HEAD']);
-    assert.ok(result.exitCode === 0 || result.exitCode === 2);
-    // Output should contain commit validation info
-    assert.ok(result.stdout.length > 0 || result.stderr.length > 0);
-  });
+	it('validates a range of commits', async () => {
+		const result = await run(['--range', 'HEAD~1..HEAD']);
+		assert.ok(result.exitCode === 0 || result.exitCode === 2);
+		// Output should contain commit validation info
+		assert.ok(result.stdout.length > 0 || result.stderr.length > 0);
+	});
 
-  it('validates using --base shorthand', async () => {
-    const result = await run(['--base', 'HEAD~1']);
-    assert.ok(result.exitCode === 0 || result.exitCode === 2);
-    assert.ok(result.stdout.length > 0 || result.stderr.length > 0);
-  });
+	it('validates using --base shorthand', async () => {
+		const result = await run(['--base', 'HEAD~1']);
+		assert.ok(result.exitCode === 0 || result.exitCode === 2);
+		assert.ok(result.stdout.length > 0 || result.stderr.length > 0);
+	});
 
-  it('reports no commits for empty range', async () => {
-    const result = await run(['--range', 'HEAD..HEAD']);
-    assert.equal(result.exitCode, 0);
-    assert.match(result.stdout, /No commits found/);
-  });
+	it('reports no commits for empty range', async () => {
+		const result = await run(['--range', 'HEAD..HEAD']);
+		assert.equal(result.exitCode, 0);
+		assert.match(result.stdout, /No commits found/);
+	});
 
-  it('validates JSON output for range is a valid array', async () => {
-    const result = await run(['--range', 'HEAD~1..HEAD', '--json']);
-    assert.ok(result.exitCode === 0 || result.exitCode === 2);
-    const output = result.stdout || result.stderr;
-    const parsed = JSON.parse(output);
-    assert.ok(Array.isArray(parsed));
-  });
+	it('validates JSON output for range is a valid array', async () => {
+		const result = await run(['--range', 'HEAD~1..HEAD', '--json']);
+		assert.ok(result.exitCode === 0 || result.exitCode === 2);
+		const output = result.stdout || result.stderr;
+		const parsed = JSON.parse(output);
+		assert.ok(Array.isArray(parsed));
+	});
 
-  describe('agent-attribution via --message', () => {
-    it('rejects a commit with Claude attribution', async () => {
-      const configPath = join(dir, 'agent.config.ts');
-      await writeFile(configPath, `export default { extends: 'strict', rules: { 'agent-attribution': 'error' } };`);
+	describe('agent-attribution via --message', () => {
+		it('rejects a commit with Claude attribution', async () => {
+			const configPath = join(dir, 'agent.config.ts');
+			await writeFile(configPath, `export default { extends: 'strict', rules: { 'agent-attribution': 'error' } };`);
 
-      const result = await run(['--message', attribution.claudeFooter, '--config', configPath]);
-      assert.equal(result.exitCode, 2);
-      assert.match(result.stderr, /agent-attribution/);
-    });
+			const result = await run(['--message', attribution.claudeFooter, '--config', configPath]);
+			assert.equal(result.exitCode, 2);
+			assert.match(result.stderr, /agent-attribution/);
+		});
 
-    it('passes when the agent is in the allow list', async () => {
-      const configPath = join(dir, 'agent-allow.config.ts');
-      await writeFile(configPath, `export default { extends: 'strict', rules: { 'agent-attribution': ['error', { allow: ['claude'] }] } };`);
+		it('passes when the agent is in the allow list', async () => {
+			const configPath = join(dir, 'agent-allow.config.ts');
+			await writeFile(configPath, `export default { extends: 'strict', rules: { 'agent-attribution': ['error', { allow: ['claude'] }] } };`);
 
-      const result = await run(['--message', attribution.claudeFooter, '--config', configPath]);
-      assert.equal(result.exitCode, 0);
-    });
+			const result = await run(['--message', attribution.claudeFooter, '--config', configPath]);
+			assert.equal(result.exitCode, 0);
+		});
 
-    it('warns but exits 0 at warn severity', async () => {
-      const configPath = join(dir, 'agent-warn.config.ts');
-      await writeFile(configPath, agentWarnConfigSource());
+		it('warns but exits 0 at warn severity', async () => {
+			const configPath = join(dir, 'agent-warn.config.ts');
+			await writeFile(configPath, agentWarnConfigSource());
 
-      const result = await run(['--message', attribution.claudeFooter, '--config', configPath]);
-      assert.equal(result.exitCode, 0);
-      assert.match(result.stdout, /agent-attribution/);
-      assert.match(result.stdout, /warning\(s\)/);
-    });
-  });
+			const result = await run(['--message', attribution.claudeFooter, '--config', configPath]);
+			assert.equal(result.exitCode, 0);
+			assert.match(result.stdout, /agent-attribution/);
+			assert.match(result.stdout, /warning\(s\)/);
+		});
+	});
 
-  describe('config option validation', () => {
-    it('exits 1 when config has invalid rule options', async () => {
-      const configPath = join(dir, 'bad-options.config.ts');
-      await writeFile(configPath, `
+	describe('config option validation', () => {
+		it('exits 1 when config has invalid rule options', async () => {
+			const configPath = join(dir, 'bad-options.config.ts');
+			await writeFile(configPath, `
         export default {
           extends: 'strict',
           rules: {
@@ -305,15 +305,15 @@ describe('CLI run()', () => {
         };
       `);
 
-      const result = await run(['--message', 'feat: add login', '--config', configPath]);
-      assert.equal(result.exitCode, 1);
-      assert.match(result.stderr, /Invalid options for rule "header-max-length"/);
-      assert.equal(result.stdout, '');
-    });
+			const result = await run(['--message', 'feat: add login', '--config', configPath]);
+			assert.equal(result.exitCode, 1);
+			assert.match(result.stderr, /Invalid options for rule "header-max-length"/);
+			assert.equal(result.stdout, '');
+		});
 
-    it('exits 1 when config has invalid subject-case option', async () => {
-      const configPath = join(dir, 'bad-case.config.ts');
-      await writeFile(configPath, `
+		it('exits 1 when config has invalid subject-case option', async () => {
+			const configPath = join(dir, 'bad-case.config.ts');
+			await writeFile(configPath, `
         export default {
           extends: 'strict',
           rules: {
@@ -322,14 +322,14 @@ describe('CLI run()', () => {
         };
       `);
 
-      const result = await run(['--message', 'feat: add login', '--config', configPath]);
-      assert.equal(result.exitCode, 1);
-      assert.match(result.stderr, /Invalid options for rule "subject-case"/);
-    });
+			const result = await run(['--message', 'feat: add login', '--config', configPath]);
+			assert.equal(result.exitCode, 1);
+			assert.match(result.stderr, /Invalid options for rule "subject-case"/);
+		});
 
-    it('exits 1 when plugin validateOptions rejects options', async () => {
-      const configPath = join(dir, 'plugin-validate.config.ts');
-      await writeFile(configPath, `
+		it('exits 1 when plugin validateOptions rejects options', async () => {
+			const configPath = join(dir, 'plugin-validate.config.ts');
+			await writeFile(configPath, `
         export default {
           extends: 'strict',
           plugins: [{
@@ -354,15 +354,15 @@ describe('CLI run()', () => {
         };
       `);
 
-      const result = await run(['--message', 'feat: add login', '--config', configPath]);
-      assert.equal(result.exitCode, 1);
-      assert.match(result.stderr, /Invalid options for rule "strict-plugin"/);
-    });
+			const result = await run(['--message', 'feat: add login', '--config', configPath]);
+			assert.equal(result.exitCode, 1);
+			assert.match(result.stderr, /Invalid options for rule "strict-plugin"/);
+		});
 
-    it('config validation error uses exit 1 not exit 2', async () => {
-      // Exit 1 = user/config error, Exit 2 = lint failure
-      const configPath = join(dir, 'bad-enum.config.ts');
-      await writeFile(configPath, `
+		it('config validation error uses exit 1 not exit 2', async () => {
+			// Exit 1 = user/config error, Exit 2 = lint failure
+			const configPath = join(dir, 'bad-enum.config.ts');
+			await writeFile(configPath, `
         export default {
           extends: 'strict',
           rules: {
@@ -371,14 +371,14 @@ describe('CLI run()', () => {
         };
       `);
 
-      const result = await run(['--message', 'feat: add login', '--config', configPath]);
-      assert.equal(result.exitCode, 1);
-      assert.notEqual(result.exitCode, 2);
-    });
-  });
+			const result = await run(['--message', 'feat: add login', '--config', configPath]);
+			assert.equal(result.exitCode, 1);
+			assert.notEqual(result.exitCode, 2);
+		});
+	});
 
-  describe('custom rules via plugins', () => {
-    const pluginConfig = `
+	describe('custom rules via plugins', () => {
+		const pluginConfig = `
       export default {
         extends: 'strict',
         plugins: [{
@@ -399,27 +399,27 @@ describe('CLI run()', () => {
       };
     `;
 
-    it('exits 2 when a plugin rule fails', async () => {
-      const configPath = join(dir, 'plugin.config.ts');
-      await writeFile(configPath, pluginConfig);
+		it('exits 2 when a plugin rule fails', async () => {
+			const configPath = join(dir, 'plugin.config.ts');
+			await writeFile(configPath, pluginConfig);
 
-      const result = await run(['--message', 'feat: WIP do not merge', '--config', configPath]);
-      assert.equal(result.exitCode, 2);
-      assert.match(result.stderr, /no-wip/);
-      assert.match(result.stderr, /WIP commits are not allowed/);
-    });
+			const result = await run(['--message', 'feat: WIP do not merge', '--config', configPath]);
+			assert.equal(result.exitCode, 2);
+			assert.match(result.stderr, /no-wip/);
+			assert.match(result.stderr, /WIP commits are not allowed/);
+		});
 
-    it('exits 0 when a plugin rule passes', async () => {
-      const configPath = join(dir, 'plugin.config.ts');
-      await writeFile(configPath, pluginConfig);
+		it('exits 0 when a plugin rule passes', async () => {
+			const configPath = join(dir, 'plugin.config.ts');
+			await writeFile(configPath, pluginConfig);
 
-      const result = await run(['--message', 'feat: add login', '--config', configPath]);
-      assert.equal(result.exitCode, 0);
-    });
+			const result = await run(['--message', 'feat: add login', '--config', configPath]);
+			assert.equal(result.exitCode, 0);
+		});
 
-    it('exits 1 when a plugin collides with a builtin rule', async () => {
-      const configPath = join(dir, 'collision.config.ts');
-      await writeFile(configPath, `
+		it('exits 1 when a plugin collides with a builtin rule', async () => {
+			const configPath = join(dir, 'collision.config.ts');
+			await writeFile(configPath, `
         export default {
           plugins: [{
             meta: {
@@ -434,40 +434,40 @@ describe('CLI run()', () => {
         };
       `);
 
-      const result = await run(['--message', 'feat: add login', '--config', configPath]);
-      assert.equal(result.exitCode, 1);
-      assert.match(result.stderr, /conflicts with a built-in rule/);
-    });
-  });
+			const result = await run(['--message', 'feat: add login', '--config', configPath]);
+			assert.equal(result.exitCode, 1);
+			assert.match(result.stderr, /conflicts with a built-in rule/);
+		});
+	});
 });
 
 describe('CLI run() --preset without a config file', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-preset-', async (path) => {
-    dir = path;
-    await initRepo(dir, ['chore: bootstrap fixture']);
-    process.chdir(dir);
-  });
+	useTempDir('commit-sentinel-preset-', async (path) => {
+		dir = path;
+		await initRepo(dir, ['chore: bootstrap fixture']);
+		process.chdir(dir);
+	});
 
-  it('uses the conventional preset when no config file applies', async () => {
-    const strictResult = await run(['--message', 'docs: add guide']);
-    assert.equal(strictResult.exitCode, 2);
+	it('uses the conventional preset when no config file applies', async () => {
+		const strictResult = await run(['--message', 'docs: add guide']);
+		assert.equal(strictResult.exitCode, 2);
 
-    const result = await run(['--message', 'docs: add guide', '--preset', 'conventional']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-  });
+		const result = await run(['--message', 'docs: add guide', '--preset', 'conventional']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+	});
 
-  it('uses the hardened preset when no config file applies', async () => {
-    const result = await run(['--message', 'feat: add login', '--preset', 'hardened']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /scope-required/);
-  });
+	it('uses the hardened preset when no config file applies', async () => {
+		const result = await run(['--message', 'feat: add login', '--preset', 'hardened']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /scope-required/);
+	});
 
-  describe('agent-attribution under --preset hardened', () => {
-    const compliantMessage = `feat(core): add login
+	describe('agent-attribution under --preset hardened', () => {
+		const compliantMessage = `feat(core): add login
 
 Explain why the login page is needed here.
 
@@ -475,1671 +475,1671 @@ Refs: #1
 Assisted-by: Claude Code
 Signed-off-by: Jane Doe <jane@example.com>`;
 
-    it('exits 0 with an Assisted-by trailer', async () => {
-      const result = await run(['--message', compliantMessage, '--preset', 'hardened']);
-      assert.equal(result.exitCode, 0);
-    });
+		it('exits 0 with an Assisted-by trailer', async () => {
+			const result = await run(['--message', compliantMessage, '--preset', 'hardened']);
+			assert.equal(result.exitCode, 0);
+		});
 
-    it('exits 2 with only agent-attribution firing for a Generated-by trailer', async () => {
-      const message = compliantMessage.replace(
-        'Assisted-by: Claude Code',
-        'Generated-by: Claude Code',
-      );
-      const result = await run(['--message', message, '--preset', 'hardened']);
-      assert.equal(result.exitCode, 2);
-      assert.match(result.stderr, /\[agent-attribution\]/);
-      const tags = [...result.stderr.matchAll(/\[([a-z-]+)\]/g)].map((m) => m[1]);
-      assert.deepEqual(tags, ['agent-attribution']);
-    });
-  });
+		it('exits 2 with only agent-attribution firing for a Generated-by trailer', async () => {
+			const message = compliantMessage.replace(
+				'Assisted-by: Claude Code',
+				'Generated-by: Claude Code',
+			);
+			const result = await run(['--message', message, '--preset', 'hardened']);
+			assert.equal(result.exitCode, 2);
+			assert.match(result.stderr, /\[agent-attribution\]/);
+			const tags = [...result.stderr.matchAll(/\[([a-z-]+)\]/g)].map((m) => m[1]);
+			assert.deepEqual(tags, ['agent-attribution']);
+		});
+	});
 
-  const usageCases = [
-    {
-      name: 'an unknown preset',
-      args: ['--preset', 'bogus', '--message', 'feat: add login'],
-      stderr: 'Unknown preset "bogus". Available presets: strict, conventional, angular, hardened.\n',
-    },
-    {
-      name: 'the __proto__ preset name',
-      args: ['--preset', '__proto__', '--message', 'feat: add login'],
-      stderr: 'Unknown preset "__proto__". Available presets: strict, conventional, angular, hardened.\n',
-    },
-    {
-      name: 'an empty preset',
-      args: ['--preset', '', '--message', 'feat: add login'],
-      stderr: 'Option --preset requires a non-empty value.\n',
-    },
-    {
-      name: '--preset with --config',
-      args: ['--preset', 'strict', '--config', 'x', '--message', 'feat: add login'],
-      stderr: 'Cannot use both --preset and --config.\n',
-    },
-    {
-      name: '--preset bogus with --config',
-      args: ['--preset', 'bogus', '--config', 'x', '--message', 'feat: add login'],
-      stderr: 'Cannot use both --preset and --config.\n',
-    },
-    {
-      name: '--preset with --config and an invalid warning budget',
-      args: [
-        '--preset', 'strict', '--config', 'x', '--max-warnings', 'abc',
-        '--message', 'feat: add login',
-      ],
-      stderr: 'Cannot use both --preset and --config.\n',
-    },
-  ];
+	const usageCases = [
+		{
+			name: 'an unknown preset',
+			args: ['--preset', 'bogus', '--message', 'feat: add login'],
+			stderr: 'Unknown preset "bogus". Available presets: strict, conventional, angular, hardened.\n',
+		},
+		{
+			name: 'the __proto__ preset name',
+			args: ['--preset', '__proto__', '--message', 'feat: add login'],
+			stderr: 'Unknown preset "__proto__". Available presets: strict, conventional, angular, hardened.\n',
+		},
+		{
+			name: 'an empty preset',
+			args: ['--preset', '', '--message', 'feat: add login'],
+			stderr: 'Option --preset requires a non-empty value.\n',
+		},
+		{
+			name: '--preset with --config',
+			args: ['--preset', 'strict', '--config', 'x', '--message', 'feat: add login'],
+			stderr: 'Cannot use both --preset and --config.\n',
+		},
+		{
+			name: '--preset bogus with --config',
+			args: ['--preset', 'bogus', '--config', 'x', '--message', 'feat: add login'],
+			stderr: 'Cannot use both --preset and --config.\n',
+		},
+		{
+			name: '--preset with --config and an invalid warning budget',
+			args: [
+				'--preset', 'strict', '--config', 'x', '--max-warnings', 'abc',
+				'--message', 'feat: add login',
+			],
+			stderr: 'Cannot use both --preset and --config.\n',
+		},
+	];
 
-  for (const { name, args, stderr } of usageCases) {
-    it(`exits 1 for ${name}`, async () => {
-      const result = await run(args);
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.stdout, '');
-      assert.equal(result.stderr, stderr);
-    });
-  }
+	for (const { name, args, stderr } of usageCases) {
+		it(`exits 1 for ${name}`, async () => {
+			const result = await run(args);
+			assert.equal(result.exitCode, 1);
+			assert.equal(result.stdout, '');
+			assert.equal(result.stderr, stderr);
+		});
+	}
 });
 
 describe('CLI run() --preset with a config file', () => {
-  let dir: string;
-  let notice: string;
+	let dir: string;
+	let notice: string;
 
-  useTempDir('commit-sentinel-preset-config-', async (path) => {
-    dir = path;
-    await initRepo(dir, [
-      'chore: bootstrap fixture',
-      'bad message',
-      'feat: valid change',
-    ]);
-    const configPath = join(dir, 'commit-sentinel.config.ts');
-    await writeFile(configPath, `export default { extends: 'strict' };`);
-    process.chdir(dir);
-    // process.cwd() resolves symlinks, matching the CLI's derived config path.
-    notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'commit-sentinel.config.ts')}.\n`;
-  });
+	useTempDir('commit-sentinel-preset-config-', async (path) => {
+		dir = path;
+		await initRepo(dir, [
+			'chore: bootstrap fixture',
+			'bad message',
+			'feat: valid change',
+		]);
+		const configPath = join(dir, 'commit-sentinel.config.ts');
+		await writeFile(configPath, `export default { extends: 'strict' };`);
+		process.chdir(dir);
+		// process.cwd() resolves symlinks, matching the CLI's derived config path.
+		notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'commit-sentinel.config.ts')}.\n`;
+	});
 
-  async function assertIgnoredPreset(args: string[], expectedNotice = notice) {
-    const baseline = await run(args);
-    const result = await run([...args, '--preset', 'hardened']);
-    assert.equal(result.exitCode, baseline.exitCode);
-    assert.equal(result.stdout, baseline.stdout);
-    assert.equal(result.stderr, expectedNotice + baseline.stderr);
-    return { baseline, result };
-  }
+	async function assertIgnoredPreset(args: string[], expectedNotice = notice) {
+		const baseline = await run(args);
+		const result = await run([...args, '--preset', 'hardened']);
+		assert.equal(result.exitCode, baseline.exitCode);
+		assert.equal(result.stdout, baseline.stdout);
+		assert.equal(result.stderr, expectedNotice + baseline.stderr);
+		return { baseline, result };
+	}
 
-  it('keeps a valid result unchanged apart from the note', async () => {
-    const { result } = await assertIgnoredPreset(['--message', 'feat: add login']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, notice);
-  });
+	it('keeps a valid result unchanged apart from the note', async () => {
+		const { result } = await assertIgnoredPreset(['--message', 'feat: add login']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, notice);
+	});
 
-  it('puts the note before an invalid report', async () => {
-    const { baseline, result } = await assertIgnoredPreset(['--message', 'bad message']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, notice + baseline.stderr);
-    assert.match(result.stderr, /Invalid commit message/);
-  });
+	it('puts the note before an invalid report', async () => {
+		const { baseline, result } = await assertIgnoredPreset(['--message', 'bad message']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stderr, notice + baseline.stderr);
+		assert.match(result.stderr, /Invalid commit message/);
+	});
 
-  it('prints the note once for a range', async () => {
-    const { result } = await assertIgnoredPreset(['--range', 'HEAD~1..HEAD']);
-    assert.equal(result.stderr.split('Ignored --preset').length - 1, 1);
-  });
+	it('prints the note once for a range', async () => {
+		const { result } = await assertIgnoredPreset(['--range', 'HEAD~1..HEAD']);
+		assert.equal(result.stderr.split('Ignored --preset').length - 1, 1);
+	});
 
-  it('keeps JSON byte-identical and parseable', async () => {
-    const { result } = await assertIgnoredPreset(['--message', 'feat: add login', '--json']);
-    assert.equal(JSON.parse(result.stdout).valid, true);
-    assert.equal(result.stderr, notice);
-  });
+	it('keeps JSON byte-identical and parseable', async () => {
+		const { result } = await assertIgnoredPreset(['--message', 'feat: add login', '--json']);
+		assert.equal(JSON.parse(result.stdout).valid, true);
+		assert.equal(result.stderr, notice);
+	});
 
-  for (const { format, args } of [
-    { format: 'human', args: [] },
-    { format: 'JSON', args: ['--json'] },
-    { format: 'SARIF', args: ['--sarif'] },
-  ]) {
-    it(`handles an empty range in ${format} mode`, async () => {
-      const { result } = await assertIgnoredPreset(['--range', 'HEAD..HEAD', ...args]);
-      assert.equal(result.exitCode, 0);
-      assert.equal(result.stderr, notice);
-      if (args.length > 0) JSON.parse(result.stdout);
-    });
-  }
+	for (const { format, args } of [
+		{ format: 'human', args: [] },
+		{ format: 'JSON', args: ['--json'] },
+		{ format: 'SARIF', args: ['--sarif'] },
+	]) {
+		it(`handles an empty range in ${format} mode`, async () => {
+			const { result } = await assertIgnoredPreset(['--range', 'HEAD..HEAD', ...args]);
+			assert.equal(result.exitCode, 0);
+			assert.equal(result.stderr, notice);
+			if (args.length > 0) JSON.parse(result.stdout);
+		});
+	}
 
-  it('hides the note with --quiet', async () => {
-    const { result } = await assertIgnoredPreset(
-      ['--message', 'feat: add login', '--quiet'],
-      '',
-    );
-    assert.equal(result.stderr, '');
-  });
+	it('hides the note with --quiet', async () => {
+		const { result } = await assertIgnoredPreset(
+			['--message', 'feat: add login', '--quiet'],
+			'',
+		);
+		assert.equal(result.stderr, '');
+	});
 
-  it('hides the note with --quiet and --json without changing the payload', async () => {
-    const { result } = await assertIgnoredPreset(
-      ['--message', 'feat: add login', '--quiet', '--json'],
-      '',
-    );
-    assert.equal(result.stderr, '');
-    assert.equal(JSON.parse(result.stdout).valid, true);
-  });
+	it('hides the note with --quiet and --json without changing the payload', async () => {
+		const { result } = await assertIgnoredPreset(
+			['--message', 'feat: add login', '--quiet', '--json'],
+			'',
+		);
+		assert.equal(result.stderr, '');
+		assert.equal(JSON.parse(result.stdout).valid, true);
+	});
 
-  it('does not print the note when reading a missing file fails', async () => {
-    const { baseline, result } = await assertIgnoredPreset(
-      ['--file', join(dir, 'missing.txt')],
-      '',
-    );
-    assert.equal(result.exitCode, 1);
-    assert.deepEqual(result, baseline);
-    assert.equal(result.stdout, '');
-  });
+	it('does not print the note when reading a missing file fails', async () => {
+		const { baseline, result } = await assertIgnoredPreset(
+			['--file', join(dir, 'missing.txt')],
+			'',
+		);
+		assert.equal(result.exitCode, 1);
+		assert.deepEqual(result, baseline);
+		assert.equal(result.stdout, '');
+	});
 
-  it('rejects an unknown preset even when a config file exists', async () => {
-    const result = await run(['--preset', 'bogus', '--message', 'feat: add login']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.equal(
-      result.stderr,
-      'Unknown preset "bogus". Available presets: strict, conventional, angular, hardened.\n',
-    );
-  });
+	it('rejects an unknown preset even when a config file exists', async () => {
+		const result = await run(['--preset', 'bogus', '--message', 'feat: add login']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.equal(
+			result.stderr,
+			'Unknown preset "bogus". Available presets: strict, conventional, angular, hardened.\n',
+		);
+	});
 });
 
 describe('CLI run() --preset with a package.json field config', () => {
-  let dir: string;
-  let notice: string;
+	let dir: string;
+	let notice: string;
 
-  useTempDir('commit-sentinel-preset-pkg-', async (path) => {
-    dir = path;
-    await initRepo(dir, ['chore: bootstrap fixture']);
-    await writeFile(
-      join(dir, 'package.json'),
-      JSON.stringify({ 'commit-sentinel': { extends: 'strict' } }),
-    );
-    process.chdir(dir);
-    // process.cwd() resolves symlinks, matching the CLI's derived config path.
-    notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'package.json')}.\n`;
-  });
+	useTempDir('commit-sentinel-preset-pkg-', async (path) => {
+		dir = path;
+		await initRepo(dir, ['chore: bootstrap fixture']);
+		await writeFile(
+			join(dir, 'package.json'),
+			JSON.stringify({ 'commit-sentinel': { extends: 'strict' } }),
+		);
+		process.chdir(dir);
+		// process.cwd() resolves symlinks, matching the CLI's derived config path.
+		notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'package.json')}.\n`;
+	});
 
-  it('names package.json in the ignored-preset note', async () => {
-    // 'feat: add login' fails the hardened preset but passes this config.
-    const result = await run(['--message', 'feat: add login', '--preset', 'hardened']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, notice);
-  });
+	it('names package.json in the ignored-preset note', async () => {
+		// 'feat: add login' fails the hardened preset but passes this config.
+		const result = await run(['--message', 'feat: add login', '--preset', 'hardened']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, notice);
+	});
 });
 
 describe('CLI run() ignored commits', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-ignores-', (path) => {
-    dir = path;
-  });
+	useTempDir('commit-sentinel-ignores-', (path) => {
+		dir = path;
+	});
 
-  for (const preset of ['strict', 'conventional', 'angular']) {
-    it(`ignores a git revert message out of the box on the ${preset} preset`, async () => {
-      const configPath = join(dir, `${preset}.config.ts`);
-      await writeFile(configPath, `export default { extends: '${preset}' };`);
+	for (const preset of ['strict', 'conventional', 'angular']) {
+		it(`ignores a git revert message out of the box on the ${preset} preset`, async () => {
+			const configPath = join(dir, `${preset}.config.ts`);
+			await writeFile(configPath, `export default { extends: '${preset}' };`);
 
-      const result = await run(['--message', autoGenerated.revert, '--config', configPath]);
-      assert.equal(result.exitCode, 0);
-      assert.equal(result.stderr, '');
-      assert.match(result.stdout, /Ignored revert commit message: Revert "feat: add login"/);
-    });
-  }
+			const result = await run(['--message', autoGenerated.revert, '--config', configPath]);
+			assert.equal(result.exitCode, 0);
+			assert.equal(result.stderr, '');
+			assert.match(result.stdout, /Ignored revert commit message: Revert "feat: add login"/);
+		});
+	}
 
-  for (const name of ['revert', 'fixup', 'squash', 'amend'] as const) {
-    it(`checks a ${name} message on the hardened preset`, async () => {
-      const configPath = join(dir, 'hardened.config.json');
-      await writeFile(configPath, '{ "extends": "hardened" }');
+	for (const name of ['revert', 'fixup', 'squash', 'amend'] as const) {
+		it(`checks a ${name} message on the hardened preset`, async () => {
+			const configPath = join(dir, 'hardened.config.json');
+			await writeFile(configPath, '{ "extends": "hardened" }');
 
-      const result = await run(['--message', autoGenerated[name], '--config', configPath]);
-      assert.equal(result.exitCode, 2);
-      assert.match(result.stderr, /\[format\]/);
-      assert.match(result.stderr, /\[signed-off-by\]/);
-    });
-  }
+			const result = await run(['--message', autoGenerated[name], '--config', configPath]);
+			assert.equal(result.exitCode, 2);
+			assert.match(result.stderr, /\[format\]/);
+			assert.match(result.stderr, /\[signed-off-by\]/);
+		});
+	}
 
-  it('ignores a fixup message on hardened with defaultIgnores: true', async () => {
-    const configPath = join(dir, 'hardened-ignores.config.json');
-    await writeFile(configPath, '{ "extends": "hardened", "defaultIgnores": true }');
+	it('ignores a fixup message on hardened with defaultIgnores: true', async () => {
+		const configPath = join(dir, 'hardened-ignores.config.json');
+		await writeFile(configPath, '{ "extends": "hardened", "defaultIgnores": true }');
 
-    const result = await run(['--message', autoGenerated.fixup, '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-    assert.match(result.stdout, /Ignored fixup commit message/);
-  });
+		const result = await run(['--message', autoGenerated.fixup, '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+		assert.match(result.stdout, /Ignored fixup commit message/);
+	});
 
-  it('ignores a merge message from a file on hardened, as in a commit-msg hook', async () => {
-    const configPath = join(dir, 'hardened.config.json');
-    await writeFile(configPath, '{ "extends": "hardened" }');
-    const messagePath = join(dir, 'MERGE_MSG');
-    await writeFile(messagePath, `${autoGenerated.mergeBranch}\n`);
+	it('ignores a merge message from a file on hardened, as in a commit-msg hook', async () => {
+		const configPath = join(dir, 'hardened.config.json');
+		await writeFile(configPath, '{ "extends": "hardened" }');
+		const messagePath = join(dir, 'MERGE_MSG');
+		await writeFile(messagePath, `${autoGenerated.mergeBranch}\n`);
 
-    const result = await run(['--file', messagePath, '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-    assert.match(result.stdout, /Ignored merge commit message/);
-  });
+		const result = await run(['--file', messagePath, '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+		assert.match(result.stdout, /Ignored merge commit message/);
+	});
 
-  it('ignores a fixup message', async () => {
-    const result = await run(['--message', autoGenerated.fixup]);
-    assert.equal(result.exitCode, 0);
-    assert.match(result.stdout, /Ignored fixup commit message/);
-  });
+	it('ignores a fixup message', async () => {
+		const result = await run(['--message', autoGenerated.fixup]);
+		assert.equal(result.exitCode, 0);
+		assert.match(result.stdout, /Ignored fixup commit message/);
+	});
 
-  it('ignores a merge message', async () => {
-    const result = await run(['--message', autoGenerated.mergeBranch]);
-    assert.equal(result.exitCode, 0);
-    assert.match(result.stdout, /Ignored merge commit message/);
-  });
+	it('ignores a merge message', async () => {
+		const result = await run(['--message', autoGenerated.mergeBranch]);
+		assert.equal(result.exitCode, 0);
+		assert.match(result.stdout, /Ignored merge commit message/);
+	});
 
-  it('validates an explicit revert type through the rules, not the ignores', async () => {
-    const configPath = join(dir, 'conventional.config.ts');
-    await writeFile(configPath, `export default { extends: 'conventional' };`);
+	it('validates an explicit revert type through the rules, not the ignores', async () => {
+		const configPath = join(dir, 'conventional.config.ts');
+		await writeFile(configPath, `export default { extends: 'conventional' };`);
 
-    const result = await run([
-      '--message', 'revert: undo the login change', '--config', configPath, '--json',
-    ]);
-    assert.equal(result.exitCode, 0);
-    const parsed = JSON.parse(result.stdout);
-    assert.equal(parsed.valid, true);
-    assert.ok(!('ignored' in parsed));
-  });
+		const result = await run([
+			'--message', 'revert: undo the login change', '--config', configPath, '--json',
+		]);
+		assert.equal(result.exitCode, 0);
+		const parsed = JSON.parse(result.stdout);
+		assert.equal(parsed.valid, true);
+		assert.ok(!('ignored' in parsed));
+	});
 
-  it('restores strict validation with defaultIgnores: false', async () => {
-    const configPath = join(dir, 'no-ignores.config.ts');
-    await writeFile(configPath, `export default { extends: 'strict', defaultIgnores: false };`);
+	it('restores strict validation with defaultIgnores: false', async () => {
+		const configPath = join(dir, 'no-ignores.config.ts');
+		await writeFile(configPath, `export default { extends: 'strict', defaultIgnores: false };`);
 
-    const result = await run(['--message', autoGenerated.revert, '--config', configPath]);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /Invalid commit message/);
-    assert.match(result.stderr, /\[format\]/);
-  });
+		const result = await run(['--message', autoGenerated.revert, '--config', configPath]);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /Invalid commit message/);
+		assert.match(result.stderr, /\[format\]/);
+	});
 
-  it('applies a custom ignore predicate and reports its name', async () => {
-    const configPath = join(dir, 'custom-ignore.config.ts');
-    await writeFile(configPath, `
+	it('applies a custom ignore predicate and reports its name', async () => {
+		const configPath = join(dir, 'custom-ignore.config.ts');
+		await writeFile(configPath, `
       export default {
         extends: 'strict',
         ignores: [function wip(message) { return message.startsWith('WIP'); }],
       };
     `);
 
-    const result = await run(['--message', 'WIP stuff', '--config', configPath, '--json']);
-    assert.equal(result.exitCode, 0);
-    const parsed = JSON.parse(result.stdout);
-    assert.equal(parsed.ignored, true);
-    assert.equal(parsed.ignoredBy, 'wip');
-  });
+		const result = await run(['--message', 'WIP stuff', '--config', configPath, '--json']);
+		assert.equal(result.exitCode, 0);
+		const parsed = JSON.parse(result.stdout);
+		assert.equal(parsed.ignored, true);
+		assert.equal(parsed.ignoredBy, 'wip');
+	});
 
-  it('reports the full ignored shape as JSON', async () => {
-    const result = await run(['--message', autoGenerated.revert, '--json']);
-    assert.equal(result.exitCode, 0);
-    const parsed = JSON.parse(result.stdout);
-    assert.equal(parsed.valid, true);
-    assert.equal(parsed.ignored, true);
-    assert.equal(parsed.ignoredBy, 'revert');
-    assert.deepEqual(parsed.results, []);
-    assert.equal(parsed.errorCount, 0);
-    assert.equal(parsed.warningCount, 0);
-    assert.deepEqual(parsed.skippedGitRules, []);
-  });
+	it('reports the full ignored shape as JSON', async () => {
+		const result = await run(['--message', autoGenerated.revert, '--json']);
+		assert.equal(result.exitCode, 0);
+		const parsed = JSON.parse(result.stdout);
+		assert.equal(parsed.valid, true);
+		assert.equal(parsed.ignored, true);
+		assert.equal(parsed.ignoredBy, 'revert');
+		assert.deepEqual(parsed.results, []);
+		assert.equal(parsed.errorCount, 0);
+		assert.equal(parsed.warningCount, 0);
+		assert.deepEqual(parsed.skippedGitRules, []);
+	});
 
-  it('reports an ignored commit as an empty SARIF run with properties', async () => {
-    const result = await run(['--message', autoGenerated.squash, '--sarif']);
-    assert.equal(result.exitCode, 0);
-    const sarif = JSON.parse(result.stdout);
-    assert.deepEqual(sarif.runs[0].results, []);
-    assert.deepEqual(sarif.runs[0].properties, { ignored: true, ignoredBy: 'squash' });
-  });
+	it('reports an ignored commit as an empty SARIF run with properties', async () => {
+		const result = await run(['--message', autoGenerated.squash, '--sarif']);
+		assert.equal(result.exitCode, 0);
+		const sarif = JSON.parse(result.stdout);
+		assert.deepEqual(sarif.runs[0].results, []);
+		assert.deepEqual(sarif.runs[0].properties, { ignored: true, ignoredBy: 'squash' });
+	});
 });
 
 describe('CLI run() comment stripping via --file', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-cleanup-', (path) => {
-    dir = path;
-  });
+	useTempDir('commit-sentinel-cleanup-', (path) => {
+		dir = path;
+	});
 
-  it('strips template comments before validating', async () => {
-    const messageFile = join(dir, 'COMMIT_EDITMSG');
-    await writeFile(
-      messageFile,
-      'feat: add login\n\n# Please enter the commit message for your changes.\n# On branch main\n',
-      'utf8',
-    );
+	it('strips template comments before validating', async () => {
+		const messageFile = join(dir, 'COMMIT_EDITMSG');
+		await writeFile(
+			messageFile,
+			'feat: add login\n\n# Please enter the commit message for your changes.\n# On branch main\n',
+			'utf8',
+		);
 
-    const result = await run(['--file', messageFile]);
-    assert.equal(result.exitCode, 0);
-  });
+		const result = await run(['--file', messageFile]);
+		assert.equal(result.exitCode, 0);
+	});
 
-  it('does not count comment lines as a body', async () => {
-    const messageFile = join(dir, 'COMMIT_EDITMSG');
-    await writeFile(
-      messageFile,
-      'feat: add login\n\n# Changes to be committed:\n#\tmodified: a.ts\n',
-      'utf8',
-    );
+	it('does not count comment lines as a body', async () => {
+		const messageFile = join(dir, 'COMMIT_EDITMSG');
+		await writeFile(
+			messageFile,
+			'feat: add login\n\n# Changes to be committed:\n#\tmodified: a.ts\n',
+			'utf8',
+		);
 
-    const result = await run(['--file', messageFile, '--json']);
-    assert.equal(result.exitCode, 0);
-    const parsed = JSON.parse(result.stdout);
-    assert.equal(parsed.commit.body, null);
-  });
+		const result = await run(['--file', messageFile, '--json']);
+		assert.equal(result.exitCode, 0);
+		const parsed = JSON.parse(result.stdout);
+		assert.equal(parsed.commit.body, null);
+	});
 
-  it('fails format for a file that is only comments', async () => {
-    const messageFile = join(dir, 'COMMIT_EDITMSG');
-    await writeFile(messageFile, '# comment one\n# comment two\n', 'utf8');
+	it('fails format for a file that is only comments', async () => {
+		const messageFile = join(dir, 'COMMIT_EDITMSG');
+		await writeFile(messageFile, '# comment one\n# comment two\n', 'utf8');
 
-    const result = await run(['--file', messageFile]);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /\[format\]/);
-  });
+		const result = await run(['--file', messageFile]);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /\[format\]/);
+	});
 
-  it('composes stripping with the ignore mechanism for a merge template', async () => {
-    const messageFile = join(dir, 'COMMIT_EDITMSG');
-    await writeFile(
-      messageFile,
-      "Merge branch 'feature/login'\n\n# Please enter a commit message to explain why this merge is necessary.\n",
-      'utf8',
-    );
+	it('composes stripping with the ignore mechanism for a merge template', async () => {
+		const messageFile = join(dir, 'COMMIT_EDITMSG');
+		await writeFile(
+			messageFile,
+			"Merge branch 'feature/login'\n\n# Please enter a commit message to explain why this merge is necessary.\n",
+			'utf8',
+		);
 
-    const result = await run(['--file', messageFile]);
-    assert.equal(result.exitCode, 0);
-    assert.match(result.stdout, /Ignored merge commit message/);
-  });
+		const result = await run(['--file', messageFile]);
+		assert.equal(result.exitCode, 0);
+		assert.match(result.stdout, /Ignored merge commit message/);
+	});
 });
 
 describe('CLI run() --max-warnings', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-maxwarn-', (path) => {
-    dir = path;
-  });
+	useTempDir('commit-sentinel-maxwarn-', (path) => {
+		dir = path;
+	});
 
-  /** Config that turns the Claude attribution footer into exactly one warning. */
-  async function warnConfig(): Promise<string> {
-    const configPath = join(dir, 'agent-warn.config.ts');
-    await writeFile(configPath, agentWarnConfigSource());
-    return configPath;
-  }
+	/** Config that turns the Claude attribution footer into exactly one warning. */
+	async function warnConfig(): Promise<string> {
+		const configPath = join(dir, 'agent-warn.config.ts');
+		await writeFile(configPath, agentWarnConfigSource());
+		return configPath;
+	}
 
-  for (const value of ['abc', '-1', '1.5', '']) {
-    it(`exits 1 for the invalid value "${value}"`, async () => {
-      const result = await run([`--max-warnings=${value}`, '--message', 'feat: add login']);
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.stdout, '');
-      assert.equal(
-        result.stderr,
-        `Option --max-warnings requires a non-negative integer, got: "${value}".\n`,
-      );
-    });
-  }
+	for (const value of ['abc', '-1', '1.5', '']) {
+		it(`exits 1 for the invalid value "${value}"`, async () => {
+			const result = await run([`--max-warnings=${value}`, '--message', 'feat: add login']);
+			assert.equal(result.exitCode, 1);
+			assert.equal(result.stdout, '');
+			assert.equal(
+				result.stderr,
+				`Option --max-warnings requires a non-negative integer, got: "${value}".\n`,
+			);
+		});
+	}
 
-  it('exits 1 when the value is missing', async () => {
-    const result = await run(['--message', 'feat: add login', '--max-warnings']);
-    assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, /--max-warnings/);
-  });
+	it('exits 1 when the value is missing', async () => {
+		const result = await run(['--message', 'feat: add login', '--max-warnings']);
+		assert.equal(result.exitCode, 1);
+		assert.match(result.stderr, /--max-warnings/);
+	});
 
-  it('exits 1 for a digit string beyond Number.MAX_SAFE_INTEGER', async () => {
-    // 2^53 + 1 is not exactly representable — Number() would silently enforce
-    // a different limit than typed.
-    const result = await run(['--message', 'feat: add login', '--max-warnings', '9007199254740993']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.equal(
-      result.stderr,
-      'Option --max-warnings requires a non-negative integer, got: "9007199254740993".\n',
-    );
-  });
+	it('exits 1 for a digit string beyond Number.MAX_SAFE_INTEGER', async () => {
+		// 2^53 + 1 is not exactly representable — Number() would silently enforce
+		// a different limit than typed.
+		const result = await run(['--message', 'feat: add login', '--max-warnings', '9007199254740993']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.equal(
+			result.stderr,
+			'Option --max-warnings requires a non-negative integer, got: "9007199254740993".\n',
+		);
+	});
 
-  it('accepts 0 for a message without warnings', async () => {
-    const result = await run(['--message', 'feat: add login', '--max-warnings', '0']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-  });
+	it('accepts 0 for a message without warnings', async () => {
+		const result = await run(['--message', 'feat: add login', '--max-warnings', '0']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+	});
 
-  it('exits 0 when warnings equal the limit', async () => {
-    const configPath = await warnConfig();
-    const result = await run([
-      '--message', attribution.claudeFooter, '--config', configPath, '--max-warnings', '1',
-    ]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.match(result.stdout, /1 warning\(s\)/);
-  });
+	it('exits 0 when warnings equal the limit', async () => {
+		const configPath = await warnConfig();
+		const result = await run([
+			'--message', attribution.claudeFooter, '--config', configPath, '--max-warnings', '1',
+		]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.match(result.stdout, /1 warning\(s\)/);
+	});
 
-  it('exits 2 on stderr when warnings exceed the limit', async () => {
-    const configPath = await warnConfig();
-    const result = await run([
-      '--message', attribution.claudeFooter, '--config', configPath, '--max-warnings', '0',
-    ]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /agent-attribution/);
-    assert.match(result.stderr, /Found 1 warning\(s\), exceeds --max-warnings limit of 0\./);
-  });
+	it('exits 2 on stderr when warnings exceed the limit', async () => {
+		const configPath = await warnConfig();
+		const result = await run([
+			'--message', attribution.claudeFooter, '--config', configPath, '--max-warnings', '0',
+		]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /agent-attribution/);
+		assert.match(result.stderr, /Found 1 warning\(s\), exceeds --max-warnings limit of 0\./);
+	});
 
-  it('appends the threshold line after an error report', async () => {
-    const configPath = await warnConfig();
-    const message = 'bad message\n\nCo-Authored-By: Claude <noreply@anthropic.com>';
-    const result = await run(['--message', message, '--config', configPath, '--max-warnings', '0']);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /Invalid commit message/);
-    assert.match(result.stderr, /Found 1 warning\(s\), exceeds --max-warnings limit of 0\./);
-  });
+	it('appends the threshold line after an error report', async () => {
+		const configPath = await warnConfig();
+		const message = 'bad message\n\nCo-Authored-By: Claude <noreply@anthropic.com>';
+		const result = await run(['--message', message, '--config', configPath, '--max-warnings', '0']);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /Invalid commit message/);
+		assert.match(result.stderr, /Found 1 warning\(s\), exceeds --max-warnings limit of 0\./);
+	});
 
-  it('keeps the JSON payload unchanged and exits 2 when exceeded', async () => {
-    const configPath = await warnConfig();
-    const result = await run([
-      '--message', attribution.claudeFooter, '--config', configPath, '--max-warnings', '0', '--json',
-    ]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, '');
-    const parsed = JSON.parse(result.stdout);
-    assert.equal(parsed.valid, true);
-    assert.equal(parsed.warningCount, 1);
-  });
+	it('keeps the JSON payload unchanged and exits 2 when exceeded', async () => {
+		const configPath = await warnConfig();
+		const result = await run([
+			'--message', attribution.claudeFooter, '--config', configPath, '--max-warnings', '0', '--json',
+		]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stderr, '');
+		const parsed = JSON.parse(result.stdout);
+		assert.equal(parsed.valid, true);
+		assert.equal(parsed.warningCount, 1);
+	});
 
-  it('does not trigger on an ignored commit', async () => {
-    const result = await run(['--message', autoGenerated.revert, '--max-warnings', '0']);
-    assert.equal(result.exitCode, 0);
-    assert.match(result.stdout, /Ignored revert commit message/);
-  });
+	it('does not trigger on an ignored commit', async () => {
+		const result = await run(['--message', autoGenerated.revert, '--max-warnings', '0']);
+		assert.equal(result.exitCode, 0);
+		assert.match(result.stdout, /Ignored revert commit message/);
+	});
 });
 
 describe('CLI run() --quiet', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-quiet-', (path) => {
-    dir = path;
-  });
+	useTempDir('commit-sentinel-quiet-', (path) => {
+		dir = path;
+	});
 
-  /** One error (bad header) plus one warning (Claude attribution footer). */
-  const mixedMessage = 'bad message\n\nCo-Authored-By: Claude <noreply@anthropic.com>';
+	/** One error (bad header) plus one warning (Claude attribution footer). */
+	const mixedMessage = 'bad message\n\nCo-Authored-By: Claude <noreply@anthropic.com>';
 
-  /** Config that turns the Claude attribution footer into exactly one warning. */
-  async function warnConfig(extraRules = ''): Promise<string> {
-    const configPath = join(dir, 'agent-warn.config.ts');
-    await writeFile(
-      configPath,
-      agentWarnConfigSource(extraRules),
-    );
-    return configPath;
-  }
+	/** Config that turns the Claude attribution footer into exactly one warning. */
+	async function warnConfig(extraRules = ''): Promise<string> {
+		const configPath = join(dir, 'agent-warn.config.ts');
+		await writeFile(
+			configPath,
+			agentWarnConfigSource(extraRules),
+		);
+		return configPath;
+	}
 
-  it('prints nothing for a valid message', async () => {
-    const result = await run(['--message', 'feat: add login', '--quiet']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, '');
-  });
+	it('prints nothing for a valid message', async () => {
+		const result = await run(['--message', 'feat: add login', '--quiet']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, '');
+	});
 
-  it('prints nothing for a valid message with warnings', async () => {
-    const configPath = await warnConfig();
-    const result = await run([
-      '--message', attribution.claudeFooter, '--config', configPath, '--quiet',
-    ]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, '');
-  });
+	it('prints nothing for a valid message with warnings', async () => {
+		const configPath = await warnConfig();
+		const result = await run([
+			'--message', attribution.claudeFooter, '--config', configPath, '--quiet',
+		]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, '');
+	});
 
-  it('prints only errors for an invalid message', async () => {
-    const configPath = await warnConfig();
-    const result = await run(['--message', mixedMessage, '--config', configPath, '--quiet']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Invalid commit message/);
-    assert.match(result.stderr, /1 error\(s\)/);
-    assert.doesNotMatch(result.stderr, /⚠/);
-    assert.doesNotMatch(result.stderr, /warning/);
-  });
+	it('prints only errors for an invalid message', async () => {
+		const configPath = await warnConfig();
+		const result = await run(['--message', mixedMessage, '--config', configPath, '--quiet']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Invalid commit message/);
+		assert.match(result.stderr, /1 error\(s\)/);
+		assert.doesNotMatch(result.stderr, /⚠/);
+		assert.doesNotMatch(result.stderr, /warning/);
+	});
 
-  it('hides the skipped git-metadata note', async () => {
-    const configPath = await warnConfig(`, 'author-email': 'warn'`);
+	it('hides the skipped git-metadata note', async () => {
+		const configPath = await warnConfig(`, 'author-email': 'warn'`);
 
-    const loud = await run(['--message', mixedMessage, '--config', configPath]);
-    assert.match(loud.stderr, /Skipped git-metadata rules/);
+		const loud = await run(['--message', mixedMessage, '--config', configPath]);
+		assert.match(loud.stderr, /Skipped git-metadata rules/);
 
-    const quiet = await run(['--message', mixedMessage, '--config', configPath, '--quiet']);
-    assert.equal(quiet.exitCode, 2);
-    assert.doesNotMatch(quiet.stderr, /Skipped git-metadata rules/);
-  });
+		const quiet = await run(['--message', mixedMessage, '--config', configPath, '--quiet']);
+		assert.equal(quiet.exitCode, 2);
+		assert.doesNotMatch(quiet.stderr, /Skipped git-metadata rules/);
+	});
 
-  it('suppresses the ignored-commit notice', async () => {
-    const result = await run(['--message', autoGenerated.revert, '--quiet']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, '');
-  });
+	it('suppresses the ignored-commit notice', async () => {
+		const result = await run(['--message', autoGenerated.revert, '--quiet']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, '');
+	});
 
-  it('is a no-op with --json', async () => {
-    const configPath = await warnConfig();
-    const result = await run([
-      '--message', attribution.claudeFooter, '--config', configPath, '--quiet', '--json',
-    ]);
-    assert.equal(result.exitCode, 0);
-    const parsed = JSON.parse(result.stdout);
-    assert.equal(parsed.valid, true);
-    assert.equal(parsed.warningCount, 1);
-  });
+	it('is a no-op with --json', async () => {
+		const configPath = await warnConfig();
+		const result = await run([
+			'--message', attribution.claudeFooter, '--config', configPath, '--quiet', '--json',
+		]);
+		assert.equal(result.exitCode, 0);
+		const parsed = JSON.parse(result.stdout);
+		assert.equal(parsed.valid, true);
+		assert.equal(parsed.warningCount, 1);
+	});
 
-  it('still explains a --max-warnings failure', async () => {
-    // The assertion checks exact output, icon included — pin the color env so
-    // an ambient FORCE_COLOR/NO_COLOR cannot ANSI-wrap the ✖ and break it.
-    const restoreColor = saveEnv(COLOR_VARS);
-    delete process.env.NO_COLOR;
-    delete process.env.FORCE_COLOR;
-    try {
-      const configPath = await warnConfig();
-      const result = await run([
-        '--message', attribution.claudeFooter, '--config', configPath, '--quiet', '--max-warnings', '0',
-      ]);
-      assert.equal(result.exitCode, 2);
-      assert.equal(result.stdout, '');
-      assert.equal(result.stderr, '✖ Found 1 warning(s), exceeds --max-warnings limit of 0.\n');
-    } finally {
-      restoreColor();
-    }
-  });
+	it('still explains a --max-warnings failure', async () => {
+		// The assertion checks exact output, icon included — pin the color env so
+		// an ambient FORCE_COLOR/NO_COLOR cannot ANSI-wrap the ✖ and break it.
+		const restoreColor = saveEnv(COLOR_VARS);
+		delete process.env.NO_COLOR;
+		delete process.env.FORCE_COLOR;
+		try {
+			const configPath = await warnConfig();
+			const result = await run([
+				'--message', attribution.claudeFooter, '--config', configPath, '--quiet', '--max-warnings', '0',
+			]);
+			assert.equal(result.exitCode, 2);
+			assert.equal(result.stdout, '');
+			assert.equal(result.stderr, '✖ Found 1 warning(s), exceeds --max-warnings limit of 0.\n');
+		} finally {
+			restoreColor();
+		}
+	});
 });
 
 describe('CLI run() ignored commits in ranges (fixture git repo)', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-ignored-range-', async (path) => {
-    dir = path;
-    await initRepo(dir, [
-      'chore: bootstrap fixture',
-      'fixup! chore: bootstrap fixture',
-    ]);
-    await writeFile(join(dir, 'commits-probe.config.ts'), commitsProbeConfigSource(INDEX_URL));
-    process.chdir(dir);
-  });
+	useTempDir('commit-sentinel-ignored-range-', async (path) => {
+		dir = path;
+		await initRepo(dir, [
+			'chore: bootstrap fixture',
+			'fixup! chore: bootstrap fixture',
+		]);
+		await writeFile(join(dir, 'commits-probe.config.ts'), commitsProbeConfigSource(INDEX_URL));
+		process.chdir(dir);
+	});
 
-  it('exits 0 for a range containing a fixup commit', async () => {
-    const result = await run(['--range', 'HEAD~1..HEAD']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.match(result.stdout, /Ignored fixup commit message: fixup! chore: bootstrap fixture/);
-  });
+	it('exits 0 for a range containing a fixup commit', async () => {
+		const result = await run(['--range', 'HEAD~1..HEAD']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.match(result.stdout, /Ignored fixup commit message: fixup! chore: bootstrap fixture/);
+	});
 
-  it('reports the ignored commit with its sha in the JSON array', async () => {
-    const result = await run(['--range', 'HEAD~1..HEAD', '--json']);
-    assert.equal(result.exitCode, 0);
-    const reports = JSON.parse(result.stdout);
-    assert.equal(reports.length, 1);
-    assert.equal(reports[0].ignored, true);
-    assert.equal(reports[0].ignoredBy, 'fixup');
-    assert.match(reports[0].sha, /^[0-9a-f]{40}$/);
-  });
+	it('reports the ignored commit with its sha in the JSON array', async () => {
+		const result = await run(['--range', 'HEAD~1..HEAD', '--json']);
+		assert.equal(result.exitCode, 0);
+		const reports = JSON.parse(result.stdout);
+		assert.equal(reports.length, 1);
+		assert.equal(reports[0].ignored, true);
+		assert.equal(reports[0].ignoredBy, 'fixup');
+		assert.match(reports[0].sha, /^[0-9a-f]{40}$/);
+	});
 
-  it('still passes ignored commits to range-scoped rules', async () => {
-    const result = await run(['--range', 'HEAD~1..HEAD', '--config', 'commits-probe.config.ts']);
-    // The probe always reports on non-empty ranges — proving the ignored
-    // fixup commit still reached checkRange (per-commit rules skipped it).
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /probe: count=1\/1 sha=[0-9a-f]{7} type=null email=test@example\.com/);
-  });
+	it('still passes ignored commits to range-scoped rules', async () => {
+		const result = await run(['--range', 'HEAD~1..HEAD', '--config', 'commits-probe.config.ts']);
+		// The probe always reports on non-empty ranges — proving the ignored
+		// fixup commit still reached checkRange (per-commit rules skipped it).
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /probe: count=1\/1 sha=[0-9a-f]{7} type=null email=test@example\.com/);
+	});
 });
 
 describe('CLI run() range validation (fixture git repo)', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-range-', async (path) => {
-    dir = path;
-    // Oldest→newest: valid, invalid, valid. The range HEAD~2..HEAD covers
-    // the last two, so it always contains exactly one invalid commit.
-    await initRepo(dir, [
-      'chore: bootstrap fixture',
-      'bad message with no colon',
-      'feat: valid change',
-    ]);
-    process.chdir(dir);
-  });
+	useTempDir('commit-sentinel-range-', async (path) => {
+		dir = path;
+		// Oldest→newest: valid, invalid, valid. The range HEAD~2..HEAD covers
+		// the last two, so it always contains exactly one invalid commit.
+		await initRepo(dir, [
+			'chore: bootstrap fixture',
+			'bad message with no colon',
+			'feat: valid change',
+		]);
+		process.chdir(dir);
+	});
 
-  it('exits 2 with output on stderr when a commit in the range is invalid', async () => {
-    const result = await run(['--range', 'HEAD~2..HEAD']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Invalid commit message/);
-  });
+	it('exits 2 with output on stderr when a commit in the range is invalid', async () => {
+		const result = await run(['--range', 'HEAD~2..HEAD']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Invalid commit message/);
+	});
 
-  it('exits 0 with output on stdout for an empty range', async () => {
-    const result = await run(['--range', 'HEAD..HEAD']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.match(result.stdout, /No commits found/);
-  });
+	it('exits 0 with output on stdout for an empty range', async () => {
+		const result = await run(['--range', 'HEAD..HEAD']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.match(result.stdout, /No commits found/);
+	});
 
-  it('--quiet shows only the invalid commits in a range', async () => {
-    const result = await run(['--range', 'HEAD~2..HEAD', '--quiet']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Invalid commit message/);
-    assert.doesNotMatch(result.stderr, /Valid commit message/);
-  });
+	it('--quiet shows only the invalid commits in a range', async () => {
+		const result = await run(['--range', 'HEAD~2..HEAD', '--quiet']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Invalid commit message/);
+		assert.doesNotMatch(result.stderr, /Valid commit message/);
+	});
 
-  it('--quiet prints nothing for a fully valid range', async () => {
-    const result = await run(['--range', 'HEAD~1..HEAD', '--quiet']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, '');
-  });
+	it('--quiet prints nothing for a fully valid range', async () => {
+		const result = await run(['--range', 'HEAD~1..HEAD', '--quiet']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, '');
+	});
 
-  it('--quiet suppresses the no-commits notice for an empty range', async () => {
-    const result = await run(['--range', 'HEAD..HEAD', '--quiet']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, '');
-  });
+	it('--quiet suppresses the no-commits notice for an empty range', async () => {
+		const result = await run(['--range', 'HEAD..HEAD', '--quiet']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, '');
+	});
 
-  it('produces a multi-run SARIF document for range validation', async () => {
-    const result = await run(['--range', 'HEAD~2..HEAD', '--sarif']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, '');
-    const sarif = JSON.parse(result.stdout);
-    assert.equal(sarif.version, '2.1.0');
-    assert.ok(sarif.runs.length > 0);
-    // Each commit gets its own run (F13)
-    const errorRun = sarif.runs.find((r: { results: { level: string }[] }) =>
-      r.results.some((res: { level: string }) => res.level === 'error'),
-    );
-    assert.ok(errorRun, 'at least one run should contain error results');
-  });
+	it('produces a multi-run SARIF document for range validation', async () => {
+		const result = await run(['--range', 'HEAD~2..HEAD', '--sarif']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stderr, '');
+		const sarif = JSON.parse(result.stdout);
+		assert.equal(sarif.version, '2.1.0');
+		assert.ok(sarif.runs.length > 0);
+		// Each commit gets its own run (F13)
+		const errorRun = sarif.runs.find((r: { results: { level: string }[] }) =>
+			r.results.some((res: { level: string }) => res.level === 'error'),
+		);
+		assert.ok(errorRun, 'at least one run should contain error results');
+	});
 
-  it('reports a range as a JSON array of reports on stdout', async () => {
-    const result = await run(['--range', 'HEAD~2..HEAD', '--json']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, '');
-    const reports = JSON.parse(result.stdout);
-    assert.ok(Array.isArray(reports));
-    assert.equal(reports.length, 2);
-    assert.equal(reports[0].valid, false);
-    assert.equal(reports[1].valid, true);
-  });
+	it('reports a range as a JSON array of reports on stdout', async () => {
+		const result = await run(['--range', 'HEAD~2..HEAD', '--json']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stderr, '');
+		const reports = JSON.parse(result.stdout);
+		assert.ok(Array.isArray(reports));
+		assert.equal(reports.length, 2);
+		assert.equal(reports[0].valid, false);
+		assert.equal(reports[1].valid, true);
+	});
 });
 
 describe('CLI run() max-commits range rule (fixture git repo)', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-maxcommits-', async (path) => {
-    dir = path;
-    // Four valid commits so HEAD~3..HEAD contains 3 and only max-commits fires.
-    await initRepo(dir, [
-      'chore: bootstrap fixture',
-      'chore: second change',
-      'chore: third change',
-      'chore: fourth change',
-    ]);
+	useTempDir('commit-sentinel-maxcommits-', async (path) => {
+		dir = path;
+		// Four valid commits so HEAD~3..HEAD contains 3 and only max-commits fires.
+		await initRepo(dir, [
+			'chore: bootstrap fixture',
+			'chore: second change',
+			'chore: third change',
+			'chore: fourth change',
+		]);
 
-    await writeFile(
-      join(dir, 'max-error.config.ts'),
-      `export default { extends: 'strict', rules: { 'max-commits': ['error', { max: 2 }] } };`,
-    );
-    await writeFile(
-      join(dir, 'max-warn.config.ts'),
-      `export default { extends: 'strict', rules: { 'max-commits': ['warn', { max: 2 }] } };`,
-    );
-    await writeFile(
-      join(dir, 'max-off.config.ts'),
-      `export default { extends: 'strict', rules: { 'max-commits': 'off' } };`,
-    );
-    await writeFile(join(dir, 'min-commits.config.ts'), minCommitsConfigSource(INDEX_URL));
-    await writeFile(join(dir, 'commits-probe.config.ts'), commitsProbeConfigSource(INDEX_URL));
-    process.chdir(dir);
-  });
+		await writeFile(
+			join(dir, 'max-error.config.ts'),
+			`export default { extends: 'strict', rules: { 'max-commits': ['error', { max: 2 }] } };`,
+		);
+		await writeFile(
+			join(dir, 'max-warn.config.ts'),
+			`export default { extends: 'strict', rules: { 'max-commits': ['warn', { max: 2 }] } };`,
+		);
+		await writeFile(
+			join(dir, 'max-off.config.ts'),
+			`export default { extends: 'strict', rules: { 'max-commits': 'off' } };`,
+		);
+		await writeFile(join(dir, 'min-commits.config.ts'), minCommitsConfigSource(INDEX_URL));
+		await writeFile(join(dir, 'commits-probe.config.ts'), commitsProbeConfigSource(INDEX_URL));
+		process.chdir(dir);
+	});
 
-  it('exits 2 with a range block after the per-commit blocks when exceeded', async () => {
-    const result = await run(['--range', 'HEAD~3..HEAD', '--config', 'max-error.config.ts']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Invalid commit range: HEAD~3\.\.HEAD/);
-    assert.match(result.stderr, /Range HEAD~3\.\.HEAD contains 3 commits, exceeds maximum of 2\./);
-    assert.match(result.stderr, /\[max-commits\]/);
-    // The synthetic range block renders after the per-commit blocks.
-    assert.ok(
-      result.stderr.lastIndexOf('Valid commit message') <
-        result.stderr.indexOf('Invalid commit range'),
-    );
-  });
+	it('exits 2 with a range block after the per-commit blocks when exceeded', async () => {
+		const result = await run(['--range', 'HEAD~3..HEAD', '--config', 'max-error.config.ts']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Invalid commit range: HEAD~3\.\.HEAD/);
+		assert.match(result.stderr, /Range HEAD~3\.\.HEAD contains 3 commits, exceeds maximum of 2\./);
+		assert.match(result.stderr, /\[max-commits\]/);
+		// The synthetic range block renders after the per-commit blocks.
+		assert.ok(
+			result.stderr.lastIndexOf('Valid commit message') <
+				result.stderr.indexOf('Invalid commit range'),
+		);
+	});
 
-  it('exits 0 at the exact limit', async () => {
-    const result = await run(['--range', 'HEAD~2..HEAD', '--config', 'max-error.config.ts']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.doesNotMatch(result.stdout, /max-commits/);
-  });
+	it('exits 0 at the exact limit', async () => {
+		const result = await run(['--range', 'HEAD~2..HEAD', '--config', 'max-error.config.ts']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.doesNotMatch(result.stdout, /max-commits/);
+	});
 
-  it('appends a synthetic range report to the JSON array when exceeded', async () => {
-    const result = await run([
-      '--range', 'HEAD~3..HEAD', '--json', '--config', 'max-error.config.ts',
-    ]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, '');
-    const reports = JSON.parse(result.stdout);
-    assert.ok(Array.isArray(reports));
-    assert.equal(reports.length, 4);
-    const rangeReport = reports[3];
-    assert.equal(rangeReport.valid, false);
-    assert.equal(rangeReport.kind, 'range');
-    assert.equal(rangeReport.range, 'HEAD~3..HEAD');
-    assert.equal(rangeReport.sha, undefined);
-    assert.equal(rangeReport.results[0].ruleName, 'max-commits');
-  });
+	it('appends a synthetic range report to the JSON array when exceeded', async () => {
+		const result = await run([
+			'--range', 'HEAD~3..HEAD', '--json', '--config', 'max-error.config.ts',
+		]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stderr, '');
+		const reports = JSON.parse(result.stdout);
+		assert.ok(Array.isArray(reports));
+		assert.equal(reports.length, 4);
+		const rangeReport = reports[3];
+		assert.equal(rangeReport.valid, false);
+		assert.equal(rangeReport.kind, 'range');
+		assert.equal(rangeReport.range, 'HEAD~3..HEAD');
+		assert.equal(rangeReport.sha, undefined);
+		assert.equal(rangeReport.results[0].ruleName, 'max-commits');
+	});
 
-  it('appends a range-level SARIF run when exceeded', async () => {
-    const result = await run([
-      '--range', 'HEAD~3..HEAD', '--sarif', '--config', 'max-error.config.ts',
-    ]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, '');
-    const sarif = JSON.parse(result.stdout);
-    assert.equal(sarif.runs.length, 4);
-    const rangeRun = sarif.runs[3];
-    assert.equal(rangeRun.results[0].level, 'error');
-    assert.equal(rangeRun.results[0].properties.range, 'HEAD~3..HEAD');
-    assert.equal(rangeRun.results[0].properties.commitSha, undefined);
-    assert.match(rangeRun.results[0].message.text, /^\[range HEAD~3\.\.HEAD\]/);
-    assert.equal(rangeRun.tool.driver.rules[0].id, 'max-commits');
-    assert.equal(
-      rangeRun.tool.driver.rules[0].shortDescription.text,
-      'Range must not contain more than the maximum number of commits',
-    );
-  });
+	it('appends a range-level SARIF run when exceeded', async () => {
+		const result = await run([
+			'--range', 'HEAD~3..HEAD', '--sarif', '--config', 'max-error.config.ts',
+		]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stderr, '');
+		const sarif = JSON.parse(result.stdout);
+		assert.equal(sarif.runs.length, 4);
+		const rangeRun = sarif.runs[3];
+		assert.equal(rangeRun.results[0].level, 'error');
+		assert.equal(rangeRun.results[0].properties.range, 'HEAD~3..HEAD');
+		assert.equal(rangeRun.results[0].properties.commitSha, undefined);
+		assert.match(rangeRun.results[0].message.text, /^\[range HEAD~3\.\.HEAD\]/);
+		assert.equal(rangeRun.tool.driver.rules[0].id, 'max-commits');
+		assert.equal(
+			rangeRun.tool.driver.rules[0].shortDescription.text,
+			'Range must not contain more than the maximum number of commits',
+		);
+	});
 
-  it('reports without failing at warn severity', async () => {
-    const result = await run(['--range', 'HEAD~3..HEAD', '--config', 'max-warn.config.ts']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.match(result.stdout, /Valid commit range: HEAD~3\.\.HEAD/);
-    assert.match(result.stdout, /exceeds maximum of 2/);
-    assert.match(result.stdout, /1 warning/);
-  });
+	it('reports without failing at warn severity', async () => {
+		const result = await run(['--range', 'HEAD~3..HEAD', '--config', 'max-warn.config.ts']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.match(result.stdout, /Valid commit range: HEAD~3\.\.HEAD/);
+		assert.match(result.stdout, /exceeds maximum of 2/);
+		assert.match(result.stdout, /1 warning/);
+	});
 
-  it('counts range-level warnings toward --max-warnings', async () => {
-    const result = await run([
-      '--range', 'HEAD~3..HEAD', '--config', 'max-warn.config.ts', '--max-warnings', '0',
-    ]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Valid commit range: HEAD~3\.\.HEAD/);
-    assert.match(result.stderr, /Found 1 warning\(s\), exceeds --max-warnings limit of 0\./);
-  });
+	it('counts range-level warnings toward --max-warnings', async () => {
+		const result = await run([
+			'--range', 'HEAD~3..HEAD', '--config', 'max-warn.config.ts', '--max-warnings', '0',
+		]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Valid commit range: HEAD~3\.\.HEAD/);
+		assert.match(result.stderr, /Found 1 warning\(s\), exceeds --max-warnings limit of 0\./);
+	});
 
-  it('exits 0 at the --max-warnings limit in range mode', async () => {
-    const result = await run([
-      '--range', 'HEAD~3..HEAD', '--config', 'max-warn.config.ts', '--max-warnings', '1',
-    ]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-  });
+	it('exits 0 at the --max-warnings limit in range mode', async () => {
+		const result = await run([
+			'--range', 'HEAD~3..HEAD', '--config', 'max-warn.config.ts', '--max-warnings', '1',
+		]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+	});
 
-  it('keeps the JSON payload unchanged when the warning budget is exceeded', async () => {
-    const result = await run([
-      '--range', 'HEAD~3..HEAD', '--json', '--config', 'max-warn.config.ts', '--max-warnings', '0',
-    ]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, '');
-    const reports = JSON.parse(result.stdout);
-    assert.equal(reports.length, 4);
-    assert.equal(reports[3].warningCount, 1);
-  });
+	it('keeps the JSON payload unchanged when the warning budget is exceeded', async () => {
+		const result = await run([
+			'--range', 'HEAD~3..HEAD', '--json', '--config', 'max-warn.config.ts', '--max-warnings', '0',
+		]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stderr, '');
+		const reports = JSON.parse(result.stdout);
+		assert.equal(reports.length, 4);
+		assert.equal(reports[3].warningCount, 1);
+	});
 
-  it('stays silent when the rule is off', async () => {
-    const result = await run(['--range', 'HEAD~3..HEAD', '--config', 'max-off.config.ts']);
-    assert.equal(result.exitCode, 0);
-    assert.doesNotMatch(result.stdout, /max-commits/);
-  });
+	it('stays silent when the rule is off', async () => {
+		const result = await run(['--range', 'HEAD~3..HEAD', '--config', 'max-off.config.ts']);
+		assert.equal(result.exitCode, 0);
+		assert.doesNotMatch(result.stdout, /max-commits/);
+	});
 
-  it('reports the derived range for --base', async () => {
-    const result = await run(['--base', 'HEAD~3', '--config', 'max-error.config.ts']);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /Invalid commit range: HEAD~3\.\.HEAD/);
-  });
+	it('reports the derived range for --base', async () => {
+		const result = await run(['--base', 'HEAD~3', '--config', 'max-error.config.ts']);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /Invalid commit range: HEAD~3\.\.HEAD/);
+	});
 
-  it('is silently inapplicable in single-message mode', async () => {
-    const result = await run([
-      '--message', 'feat: add login', '--config', 'max-error.config.ts',
-    ]);
-    assert.equal(result.exitCode, 0);
-    assert.doesNotMatch(result.stdout, /max-commits/);
-    assert.doesNotMatch(result.stdout, /Skipped git-metadata rules/);
-  });
+	it('is silently inapplicable in single-message mode', async () => {
+		const result = await run([
+			'--message', 'feat: add login', '--config', 'max-error.config.ts',
+		]);
+		assert.equal(result.exitCode, 0);
+		assert.doesNotMatch(result.stdout, /max-commits/);
+		assert.doesNotMatch(result.stdout, /Skipped git-metadata rules/);
+	});
 
-  it('runs range-scoped rules on an empty range (commitCount 0)', async () => {
-    const result = await run(['--range', 'HEAD..HEAD', '--config', 'min-commits.config.ts']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Invalid commit range: HEAD\.\.HEAD/);
-    assert.match(result.stderr, /\[min-commits\]/);
-    assert.match(result.stderr, /must contain at least one commit/);
-  });
+	it('runs range-scoped rules on an empty range (commitCount 0)', async () => {
+		const result = await run(['--range', 'HEAD..HEAD', '--config', 'min-commits.config.ts']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Invalid commit range: HEAD\.\.HEAD/);
+		assert.match(result.stderr, /\[min-commits\]/);
+		assert.match(result.stderr, /must contain at least one commit/);
+	});
 
-  it('returns the range report alone as JSON for an empty range', async () => {
-    const result = await run([
-      '--range', 'HEAD..HEAD', '--json', '--config', 'min-commits.config.ts',
-    ]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, '');
-    const reports = JSON.parse(result.stdout);
-    assert.ok(Array.isArray(reports));
-    assert.equal(reports.length, 1);
-    assert.equal(reports[0].kind, 'range');
-    assert.equal(reports[0].range, 'HEAD..HEAD');
-    assert.equal(reports[0].sha, undefined);
-    assert.equal(reports[0].results[0].ruleName, 'min-commits');
-  });
+	it('returns the range report alone as JSON for an empty range', async () => {
+		const result = await run([
+			'--range', 'HEAD..HEAD', '--json', '--config', 'min-commits.config.ts',
+		]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stderr, '');
+		const reports = JSON.parse(result.stdout);
+		assert.ok(Array.isArray(reports));
+		assert.equal(reports.length, 1);
+		assert.equal(reports[0].kind, 'range');
+		assert.equal(reports[0].range, 'HEAD..HEAD');
+		assert.equal(reports[0].sha, undefined);
+		assert.equal(reports[0].results[0].ruleName, 'min-commits');
+	});
 
-  it('still reports an empty range as clean when no range rule fires', async () => {
-    const result = await run(['--range', 'HEAD..HEAD', '--config', 'max-error.config.ts']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.match(result.stdout, /No commits found/);
-  });
+	it('still reports an empty range as clean when no range rule fires', async () => {
+		const result = await run(['--range', 'HEAD..HEAD', '--config', 'max-error.config.ts']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.match(result.stdout, /No commits found/);
+	});
 
-  it('returns an empty JSON array for a clean empty range', async () => {
-    const result = await run([
-      '--range', 'HEAD..HEAD', '--json', '--config', 'max-error.config.ts',
-    ]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.equal(result.stdout, '[]\n');
-  });
+	it('returns an empty JSON array for a clean empty range', async () => {
+		const result = await run([
+			'--range', 'HEAD..HEAD', '--json', '--config', 'max-error.config.ts',
+		]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.equal(result.stdout, '[]\n');
+	});
 
-  it('returns an empty SARIF document for a clean empty range', async () => {
-    const result = await run([
-      '--range', 'HEAD..HEAD', '--sarif', '--config', 'max-error.config.ts',
-    ]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    const sarif = JSON.parse(result.stdout);
-    assert.equal(sarif.version, '2.1.0');
-    assert.deepEqual(sarif.runs[0].results, []);
-  });
+	it('returns an empty SARIF document for a clean empty range', async () => {
+		const result = await run([
+			'--range', 'HEAD..HEAD', '--sarif', '--config', 'max-error.config.ts',
+		]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		const sarif = JSON.parse(result.stdout);
+		assert.equal(sarif.version, '2.1.0');
+		assert.deepEqual(sarif.runs[0].results, []);
+	});
 
-  it('passes per-commit data (sha, parsed commit, git meta) to checkRange', async () => {
-    const result = await run([
-      '--range', 'HEAD~3..HEAD', '--config', 'commits-probe.config.ts',
-    ]);
-    assert.equal(result.exitCode, 2);
-    // The probe reports what it received: 3 commits, oldest first, with the
-    // real sha prefix, the parsed type, and the fixture author email.
-    assert.match(result.stderr, /probe: count=3\/3 sha=[0-9a-f]{7} type=chore email=test@example\.com/);
-  });
+	it('passes per-commit data (sha, parsed commit, git meta) to checkRange', async () => {
+		const result = await run([
+			'--range', 'HEAD~3..HEAD', '--config', 'commits-probe.config.ts',
+		]);
+		assert.equal(result.exitCode, 2);
+		// The probe reports what it received: 3 commits, oldest first, with the
+		// real sha prefix, the parsed type, and the fixture author email.
+		assert.match(result.stderr, /probe: count=3\/3 sha=[0-9a-f]{7} type=chore email=test@example\.com/);
+	});
 
-  it('rejects an empty --range value', async () => {
-    const result = await run(['--range', '']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Option --range requires a non-empty value\./);
-  });
+	it('rejects an empty --range value', async () => {
+		const result = await run(['--range', '']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Option --range requires a non-empty value\./);
+	});
 
-  it('rejects an empty --base value', async () => {
-    const result = await run(['--base', '']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Option --base requires a non-empty value\./);
-  });
+	it('rejects an empty --base value', async () => {
+		const result = await run(['--base', '']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Option --base requires a non-empty value\./);
+	});
 
-  it('rejects an empty --config value instead of walking for a config', async () => {
-    const result = await run(['--message', 'feat: ok', '--config', '']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Option --config requires a non-empty value\./);
-  });
+	it('rejects an empty --config value instead of walking for a config', async () => {
+		const result = await run(['--message', 'feat: ok', '--config', '']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Option --config requires a non-empty value\./);
+	});
 });
 
 describe('CLI run() --max-warnings across a range (fixture git repo)', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-warnrange-', async (path) => {
-    dir = path;
-    // Two commits with agent-attribution footers → one warning each.
-    await initRepo(dir, [
-      'chore: bootstrap fixture',
-      attribution.claudeFooter,
-      attribution.copilotFooter,
-    ]);
-    await writeFile(
-      join(dir, 'agent-warn.config.ts'),
-      agentWarnConfigSource(),
-    );
-    process.chdir(dir);
-  });
+	useTempDir('commit-sentinel-warnrange-', async (path) => {
+		dir = path;
+		// Two commits with agent-attribution footers → one warning each.
+		await initRepo(dir, [
+			'chore: bootstrap fixture',
+			attribution.claudeFooter,
+			attribution.copilotFooter,
+		]);
+		await writeFile(
+			join(dir, 'agent-warn.config.ts'),
+			agentWarnConfigSource(),
+		);
+		process.chdir(dir);
+	});
 
-  it('sums warnings across every commit in the range', async () => {
-    const result = await run([
-      '--range', 'HEAD~2..HEAD', '--config', 'agent-warn.config.ts', '--max-warnings', '1',
-    ]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Found 2 warning\(s\), exceeds --max-warnings limit of 1\./);
-  });
+	it('sums warnings across every commit in the range', async () => {
+		const result = await run([
+			'--range', 'HEAD~2..HEAD', '--config', 'agent-warn.config.ts', '--max-warnings', '1',
+		]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Found 2 warning\(s\), exceeds --max-warnings limit of 1\./);
+	});
 
-  it('exits 0 when the summed warnings stay within the budget', async () => {
-    const result = await run([
-      '--range', 'HEAD~2..HEAD', '--config', 'agent-warn.config.ts', '--max-warnings', '2',
-    ]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-  });
+	it('exits 0 when the summed warnings stay within the budget', async () => {
+		const result = await run([
+			'--range', 'HEAD~2..HEAD', '--config', 'agent-warn.config.ts', '--max-warnings', '2',
+		]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+	});
 });
 
 describe('CLI run() init', () => {
-  let dir: string;
-  let cwd: string;
+	let dir: string;
+	let cwd: string;
 
-  useTempDir('commit-sentinel-init-', async (path) => {
-    dir = path;
-    // Pin the fixture against the host: the own package.json decides the
-    // written form, the own .git stops the config walk at this directory.
-    await writeFile(join(dir, 'package.json'), JSON.stringify({ type: 'module' }));
-    await mkdir(join(dir, '.git'));
-    process.chdir(dir);
-    cwd = process.cwd();
-  });
+	useTempDir('commit-sentinel-init-', async (path) => {
+		dir = path;
+		// Pin the fixture against the host: the own package.json decides the
+		// written form, the own .git stops the config walk at this directory.
+		await writeFile(join(dir, 'package.json'), JSON.stringify({ type: 'module' }));
+		await mkdir(join(dir, '.git'));
+		process.chdir(dir);
+		cwd = process.cwd();
+	});
 
-  it('creates a starter config with the strict preset by default', async () => {
-    const result = await run(['init']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.equal(
-      result.stdout,
-      `✔ Created ${join(cwd, 'commit-sentinel.config.ts')} using the strict preset.\n`,
-    );
-  });
+	it('creates a starter config with the strict preset by default', async () => {
+		const result = await run(['init']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.equal(
+			result.stdout,
+			`✔ Created ${join(cwd, 'commit-sentinel.config.ts')} using the strict preset.\n`,
+		);
+	});
 
-  it('creates a starter config with the angular preset', async () => {
-    const result = await run(['init', '--preset', 'angular']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.equal(
-      result.stdout,
-      `✔ Created ${join(cwd, 'commit-sentinel.config.ts')} using the angular preset.\n`,
-    );
-    const content = await readFile(join(cwd, 'commit-sentinel.config.ts'), 'utf8');
-    assert.match(content, /extends: 'angular'/);
-  });
+	it('creates a starter config with the angular preset', async () => {
+		const result = await run(['init', '--preset', 'angular']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.equal(
+			result.stdout,
+			`✔ Created ${join(cwd, 'commit-sentinel.config.ts')} using the angular preset.\n`,
+		);
+		const content = await readFile(join(cwd, 'commit-sentinel.config.ts'), 'utf8');
+		assert.match(content, /extends: 'angular'/);
+	});
 
-  it('refuses a second init and names the existing config', async () => {
-    const first = await run(['init']);
-    assert.equal(first.exitCode, 0);
+	it('refuses a second init and names the existing config', async () => {
+		const first = await run(['init']);
+		assert.equal(first.exitCode, 0);
 
-    const second = await run(['init']);
-    assert.equal(second.exitCode, 1);
-    assert.equal(second.stdout, '');
-    assert.equal(
-      second.stderr,
-      `A config file already applies here: ${join(cwd, 'commit-sentinel.config.ts')}\n`,
-    );
-  });
+		const second = await run(['init']);
+		assert.equal(second.exitCode, 1);
+		assert.equal(second.stdout, '');
+		assert.equal(
+			second.stderr,
+			`A config file already applies here: ${join(cwd, 'commit-sentinel.config.ts')}\n`,
+		);
+	});
 
-  it('prints help for init --help', async () => {
-    const result = await run(['init', '--help']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.match(result.stdout, /Usage: commit-sentinel \[options\]\n       commit-sentinel init \[--preset <name>\]/);
-    assert.match(result.stdout, /Commands:\n  init +Create a commit-sentinel\.config\.ts/);
-  });
+	it('prints help for init --help', async () => {
+		const result = await run(['init', '--help']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.match(result.stdout, /Usage: commit-sentinel \[options\]\n       commit-sentinel init \[--preset <name>\]/);
+		assert.match(result.stdout, /Commands:\n  init +Create a commit-sentinel\.config\.ts/);
+	});
 
-  it('exits 1 for init --json', async () => {
-    const result = await run(['init', '--json']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Unknown option '--json'/);
-  });
+	it('exits 1 for init --json', async () => {
+		const result = await run(['init', '--json']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Unknown option '--json'/);
+	});
 
-  it('exits 1 for init with a positional argument', async () => {
-    const result = await run(['init', 'extra']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Unexpected argument 'extra'/);
-  });
+	it('exits 1 for init with a positional argument', async () => {
+		const result = await run(['init', 'extra']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Unexpected argument 'extra'/);
+	});
 
-  it('exits 1 for an empty --preset value', async () => {
-    const result = await run(['init', '--preset', '']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, 'Option --preset requires a non-empty value.\n');
-  });
+	it('exits 1 for an empty --preset value', async () => {
+		const result = await run(['init', '--preset', '']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, 'Option --preset requires a non-empty value.\n');
+	});
 
-  it('validates --message init as a commit message', async () => {
-    const result = await run(['--message', 'init']);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /Invalid commit message/);
-  });
+	it('validates --message init as a commit message', async () => {
+		const result = await run(['--message', 'init']);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /Invalid commit message/);
+	});
 
-  it('treats --preset strict init as a usage error', async () => {
-    const result = await run(['--preset', 'strict', 'init']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Unexpected argument 'init'/);
-  });
+	it('treats --preset strict init as a usage error', async () => {
+		const result = await run(['--preset', 'strict', 'init']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Unexpected argument 'init'/);
+	});
 });
 
 describe('CLI run() hooks', () => {
-  let dir: string;
-  let cwd: string;
+	let dir: string;
+	let cwd: string;
 
-  const git = (args: string[], inDir: string) => gitIn(inDir, args, hookEnv);
+	const git = (args: string[], inDir: string) => gitIn(inDir, args, hookEnv);
 
-  // run() calls installHook in-process, so its git spawns inherit
-  // process.env: isolate it before the first git command — no ambient
-  // repository variables, no user git configuration.
-  useIsolatedGit();
-  useTempDir('commit-sentinel-smoke-cmsg-', async (path) => {
-    dir = path;
-    await git(['init', '-q', '-b', 'main'], dir);
-    process.chdir(dir);
-    cwd = process.cwd();
-  });
+	// run() calls installHook in-process, so its git spawns inherit
+	// process.env: isolate it before the first git command — no ambient
+	// repository variables, no user git configuration.
+	useIsolatedGit();
+	useTempDir('commit-sentinel-smoke-cmsg-', async (path) => {
+		dir = path;
+		await git(['init', '-q', '-b', 'main'], dir);
+		process.chdir(dir);
+		cwd = process.cwd();
+	});
 
-  const hookPath = () => join(cwd, '.git', 'hooks', 'commit-msg');
-  const note = () =>
-    `ℹ commit-sentinel is not installed in ${cwd}. The hook uses a global install if there is one; otherwise commits are not checked.\n`;
-  const usageError = 'Use "commit-sentinel hooks install" or "commit-sentinel hooks uninstall".\n';
+	const hookPath = () => join(cwd, '.git', 'hooks', 'commit-msg');
+	const note = () =>
+		`ℹ commit-sentinel is not installed in ${cwd}. The hook uses a global install if there is one; otherwise commits are not checked.\n`;
+	const usageError = 'Use "commit-sentinel hooks install" or "commit-sentinel hooks uninstall".\n';
 
-  it('installs the hook and notes the missing local install', async () => {
-    const result = await run(['hooks', 'install']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, `✔ Installed the commit-msg hook: ${hookPath()}\n`);
-    assert.equal(result.stderr, note());
-  });
+	it('installs the hook and notes the missing local install', async () => {
+		const result = await run(['hooks', 'install']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, `✔ Installed the commit-msg hook: ${hookPath()}\n`);
+		assert.equal(result.stderr, note());
+	});
 
-  it('reports the hook as already installed, with the note', async () => {
-    await run(['hooks', 'install']);
-    const result = await run(['hooks', 'install']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, `✔ The commit-msg hook is already installed: ${hookPath()}\n`);
-    assert.equal(result.stderr, note());
-  });
+	it('reports the hook as already installed, with the note', async () => {
+		await run(['hooks', 'install']);
+		const result = await run(['hooks', 'install']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, `✔ The commit-msg hook is already installed: ${hookPath()}\n`);
+		assert.equal(result.stderr, note());
+	});
 
-  it('omits the note when node_modules/.bin/commit-sentinel exists', async () => {
-    const bin = join(cwd, 'node_modules', '.bin');
-    await mkdir(bin, { recursive: true });
-    await writeFile(join(bin, 'commit-sentinel'), '#!/bin/sh\n');
-    const result = await run(['hooks', 'install']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, `✔ Installed the commit-msg hook: ${hookPath()}\n`);
-    assert.equal(result.stderr, '');
-  });
+	it('omits the note when node_modules/.bin/commit-sentinel exists', async () => {
+		const bin = join(cwd, 'node_modules', '.bin');
+		await mkdir(bin, { recursive: true });
+		await writeFile(join(bin, 'commit-sentinel'), '#!/bin/sh\n');
+		const result = await run(['hooks', 'install']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, `✔ Installed the commit-msg hook: ${hookPath()}\n`);
+		assert.equal(result.stderr, '');
+	});
 
-  it('removes the hook', async () => {
-    await run(['hooks', 'install']);
-    const result = await run(['hooks', 'uninstall']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, `✔ Removed the commit-msg hook: ${hookPath()}\n`);
-    assert.equal(result.stderr, '');
-  });
+	it('removes the hook', async () => {
+		await run(['hooks', 'install']);
+		const result = await run(['hooks', 'uninstall']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, `✔ Removed the commit-msg hook: ${hookPath()}\n`);
+		assert.equal(result.stderr, '');
+	});
 
-  it('reports when no hook is installed', async () => {
-    const result = await run(['hooks', 'uninstall']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, '✔ No commit-msg hook is installed.\n');
-    assert.equal(result.stderr, '');
-  });
+	it('reports when no hook is installed', async () => {
+		const result = await run(['hooks', 'uninstall']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, '✔ No commit-msg hook is installed.\n');
+		assert.equal(result.stderr, '');
+	});
 
-  for (const args of [['hooks'], ['hooks', 'foo'], ['hooks', 'install', 'extra']]) {
-    it(`exits 1 for ${args.join(' ')}`, async () => {
-      const result = await run(args);
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.stdout, '');
-      assert.equal(result.stderr, usageError);
-    });
-  }
+	for (const args of [['hooks'], ['hooks', 'foo'], ['hooks', 'install', 'extra']]) {
+		it(`exits 1 for ${args.join(' ')}`, async () => {
+			const result = await run(args);
+			assert.equal(result.exitCode, 1);
+			assert.equal(result.stdout, '');
+			assert.equal(result.stderr, usageError);
+		});
+	}
 
-  it('prints the full help for hooks --help', async () => {
-    const help = await run(['--help']);
-    const result = await run(['hooks', '--help']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, help.stdout);
-    assert.equal(result.stderr, '');
-    assert.match(result.stdout, /commit-sentinel hooks <install\|uninstall>/);
-  });
+	it('prints the full help for hooks --help', async () => {
+		const help = await run(['--help']);
+		const result = await run(['hooks', '--help']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, help.stdout);
+		assert.equal(result.stderr, '');
+		assert.match(result.stdout, /commit-sentinel hooks <install\|uninstall>/);
+	});
 
-  it('exits 1 with the message and the help for hooks install --json', async () => {
-    const help = await run(['--help']);
-    const result = await run(['hooks', 'install', '--json']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    // The parse message itself is Node-version-dependent; the shape is
-    // pinned: one message line, then the full help byte-for-byte.
-    const newline = result.stderr.indexOf('\n');
-    assert.ok(newline > 0, result.stderr);
-    assert.match(result.stderr.slice(0, newline), /^Unknown option '--json'/);
-    assert.equal(result.stderr.slice(newline + 1), help.stdout);
-  });
+	it('exits 1 with the message and the help for hooks install --json', async () => {
+		const help = await run(['--help']);
+		const result = await run(['hooks', 'install', '--json']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		// The parse message itself is Node-version-dependent; the shape is
+		// pinned: one message line, then the full help byte-for-byte.
+		const newline = result.stderr.indexOf('\n');
+		assert.ok(newline > 0, result.stderr);
+		assert.match(result.stderr.slice(0, newline), /^Unknown option '--json'/);
+		assert.equal(result.stderr.slice(newline + 1), help.stdout);
+	});
 
-  it('validates --message hooks as a commit message', async () => {
-    const result = await run(['--message', 'hooks']);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /Invalid commit message/);
-  });
+	it('validates --message hooks as a commit message', async () => {
+		const result = await run(['--message', 'hooks']);
+		assert.equal(result.exitCode, 2);
+		assert.match(result.stderr, /Invalid commit message/);
+	});
 
-  it('exits 1 with the locateHooks error in a bare repository', async () => {
-    const bare = join(dir, 'bare.git');
-    await git(['init', '-q', '--bare', bare], dir);
-    process.chdir(bare);
-    const result = await run(['hooks', 'install']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.equal(
-      result.stderr,
-      `Cannot find a git working tree in ${process.cwd()}: fatal: this operation must be run in a work tree\n`,
-    );
-  });
+	it('exits 1 with the locateHooks error in a bare repository', async () => {
+		const bare = join(dir, 'bare.git');
+		await git(['init', '-q', '--bare', bare], dir);
+		process.chdir(bare);
+		const result = await run(['hooks', 'install']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.equal(
+			result.stderr,
+			`Cannot find a git working tree in ${process.cwd()}: fatal: this operation must be run in a work tree\n`,
+		);
+	});
 });
 
 /** Exact stderr when --pr-body is used while agent-attribution is off. */
 const PR_BODY_RULE_OFF_ERROR =
-  'Option --pr-body needs the agent-attribution rule, which is off. Enable it in your config, or use --preset hardened when there is no config file.\n';
+	'Option --pr-body needs the agent-attribution rule, which is off. Enable it in your config, or use --preset hardened when there is no config file.\n';
 
 /** A description with a Markdown-emphasized Claude Code credit line. */
 const PR_BODY_CREDIT = 'Add login\n\n_Generated by [Claude Code](https://claude.ai/code/x)_';
 
 /** Exact human output for {@link PR_BODY_CREDIT} at error severity. */
 const PR_BODY_INVALID_OUTPUT =
-  '✖ Invalid pull request description\n' +
-  '\n' +
-  '  ✖ Found Claude Code attribution marker. [agent-attribution]\n' +
-  '    Suggestion: Use "Assisted-by: Claude Code" instead, or add "claude" to the allow list.\n' +
-  '\n' +
-  '1 error(s)\n';
+	'✖ Invalid pull request description\n' +
+	'\n' +
+	'  ✖ Found Claude Code attribution marker. [agent-attribution]\n' +
+	'    Suggestion: Use "Assisted-by: Claude Code" instead, or add "claude" to the allow list.\n' +
+	'\n' +
+	'1 error(s)\n';
 
 describe('CLI run() --pr-body without a config file', () => {
-  let dir: string;
+	let dir: string;
 
-  useCleanEnv(COLOR_VARS);
-  useTempDir('commit-sentinel-prbody-', async (path) => {
-    dir = path;
-    // An empty .git entry stops the config walk at this directory.
-    await mkdir(join(dir, '.git'));
-    process.chdir(dir);
-  });
+	useCleanEnv(COLOR_VARS);
+	useTempDir('commit-sentinel-prbody-', async (path) => {
+		dir = path;
+		// An empty .git entry stops the config walk at this directory.
+		await mkdir(join(dir, '.git'));
+		process.chdir(dir);
+	});
 
-  it('exits 1 with the exact error when the fallback preset leaves the rule off', async () => {
-    const result = await run(['--pr-body', 'Add login']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, PR_BODY_RULE_OFF_ERROR);
-  });
+	it('exits 1 with the exact error when the fallback preset leaves the rule off', async () => {
+		const result = await run(['--pr-body', 'Add login']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, PR_BODY_RULE_OFF_ERROR);
+	});
 
-  it('exits 0 without a credit under --preset hardened', async () => {
-    const result = await run(['--pr-body', 'Add login', '--preset', 'hardened']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, '✔ Valid pull request description\n');
-    assert.equal(result.stderr, '');
-  });
+	it('exits 0 without a credit under --preset hardened', async () => {
+		const result = await run(['--pr-body', 'Add login', '--preset', 'hardened']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, '✔ Valid pull request description\n');
+		assert.equal(result.stderr, '');
+	});
 
-  it('exits 2 with a credit under --preset hardened', async () => {
-    const result = await run(['--pr-body', PR_BODY_CREDIT, '--preset', 'hardened']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, PR_BODY_INVALID_OUTPUT);
-  });
+	it('exits 2 with a credit under --preset hardened', async () => {
+		const result = await run(['--pr-body', PR_BODY_CREDIT, '--preset', 'hardened']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, PR_BODY_INVALID_OUTPUT);
+	});
 
-  it('exits 0 with the (empty) marker for an empty description', async () => {
-    const result = await run(['--pr-body=', '--preset', 'hardened']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, '✔ Valid pull request description (empty)\n');
-    assert.equal(result.stderr, '');
-  });
+	it('exits 0 with the (empty) marker for an empty description', async () => {
+		const result = await run(['--pr-body=', '--preset', 'hardened']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, '✔ Valid pull request description (empty)\n');
+		assert.equal(result.stderr, '');
+	});
 
-  for (const [name, args] of [
-    ['--message', ['--message', 'feat: x']],
-    ['--file', ['--file', 'msg.txt']],
-    ['--commit', ['--commit', 'HEAD']],
-    ['--stdin', ['--stdin']],
-    ['--range', ['--range', 'main..HEAD']],
-    ['--base', ['--base', 'main']],
-  ] as const) {
-    it(`exits 1 for --pr-body together with ${name}`, async () => {
-      const result = await run(['--pr-body', 'text', ...args]);
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.stdout, '');
-      assert.match(result.stderr, /Choose only one/);
-    });
-  }
+	for (const [name, args] of [
+		['--message', ['--message', 'feat: x']],
+		['--file', ['--file', 'msg.txt']],
+		['--commit', ['--commit', 'HEAD']],
+		['--stdin', ['--stdin']],
+		['--range', ['--range', 'main..HEAD']],
+		['--base', ['--base', 'main']],
+	] as const) {
+		it(`exits 1 for --pr-body together with ${name}`, async () => {
+			const result = await run(['--pr-body', 'text', ...args]);
+			assert.equal(result.exitCode, 1);
+			assert.equal(result.stdout, '');
+			assert.match(result.stderr, /Choose only one/);
+		});
+	}
 });
 
 describe('CLI run() --pr-body with the rule at error in a config file', () => {
-  let dir: string;
-  let notice: string;
+	let dir: string;
+	let notice: string;
 
-  useCleanEnv(COLOR_VARS);
-  useTempDir('commit-sentinel-prbody-error-', async (path) => {
-    dir = path;
-    await mkdir(join(dir, '.git'));
-    await writeFile(
-      join(dir, 'commit-sentinel.config.ts'),
-      `export default { rules: { 'agent-attribution': 'error' } };`,
-    );
-    process.chdir(dir);
-    // process.cwd() resolves symlinks, matching the CLI's derived config path.
-    notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'commit-sentinel.config.ts')}.\n`;
-  });
+	useCleanEnv(COLOR_VARS);
+	useTempDir('commit-sentinel-prbody-error-', async (path) => {
+		dir = path;
+		await mkdir(join(dir, '.git'));
+		await writeFile(
+			join(dir, 'commit-sentinel.config.ts'),
+			`export default { rules: { 'agent-attribution': 'error' } };`,
+		);
+		process.chdir(dir);
+		// process.cwd() resolves symlinks, matching the CLI's derived config path.
+		notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'commit-sentinel.config.ts')}.\n`;
+	});
 
-  it('exits 0 with the exact human output for a clean description', async () => {
-    const result = await run(['--pr-body', 'Add login']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, '✔ Valid pull request description\n');
-    assert.equal(result.stderr, '');
-  });
+	it('exits 0 with the exact human output for a clean description', async () => {
+		const result = await run(['--pr-body', 'Add login']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, '✔ Valid pull request description\n');
+		assert.equal(result.stderr, '');
+	});
 
-  it('exits 2 with the exact human output for a credit', async () => {
-    const result = await run(['--pr-body', PR_BODY_CREDIT]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, PR_BODY_INVALID_OUTPUT);
-  });
+	it('exits 2 with the exact human output for a credit', async () => {
+		const result = await run(['--pr-body', PR_BODY_CREDIT]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, PR_BODY_INVALID_OUTPUT);
+	});
 
-  it('exits 2 when the only credit is on a line starting with # (no stripping)', async () => {
-    // cleanCommitMessage() would strip the # line and the run would pass.
-    const result = await run(['--pr-body', '# Generated by [Claude Code](https://claude.ai/code/x)']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, PR_BODY_INVALID_OUTPUT);
-  });
+	it('exits 2 when the only credit is on a line starting with # (no stripping)', async () => {
+		// cleanCommitMessage() would strip the # line and the run would pass.
+		const result = await run(['--pr-body', '# Generated by [Claude Code](https://claude.ai/code/x)']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, PR_BODY_INVALID_OUTPUT);
+	});
 
-  it('reports kind "pr-body" in the JSON output', async () => {
-    const result = await run(['--pr-body', 'Add login', '--json']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(JSON.parse(result.stdout).kind, 'pr-body');
-  });
+	it('reports kind "pr-body" in the JSON output', async () => {
+		const result = await run(['--pr-body', 'Add login', '--json']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(JSON.parse(result.stdout).kind, 'pr-body');
+	});
 
-  it('puts the ignored-preset notice on stderr on exit 0 and 2', async () => {
-    const clean = await run(['--pr-body', 'Add login', '--preset', 'hardened']);
-    assert.equal(clean.exitCode, 0);
-    assert.equal(clean.stdout, '✔ Valid pull request description\n');
-    assert.equal(clean.stderr, notice);
+	it('puts the ignored-preset notice on stderr on exit 0 and 2', async () => {
+		const clean = await run(['--pr-body', 'Add login', '--preset', 'hardened']);
+		assert.equal(clean.exitCode, 0);
+		assert.equal(clean.stdout, '✔ Valid pull request description\n');
+		assert.equal(clean.stderr, notice);
 
-    const invalid = await run(['--pr-body', PR_BODY_CREDIT, '--preset', 'hardened']);
-    assert.equal(invalid.exitCode, 2);
-    assert.equal(invalid.stdout, '');
-    assert.equal(invalid.stderr, notice + PR_BODY_INVALID_OUTPUT);
-  });
+		const invalid = await run(['--pr-body', PR_BODY_CREDIT, '--preset', 'hardened']);
+		assert.equal(invalid.exitCode, 2);
+		assert.equal(invalid.stdout, '');
+		assert.equal(invalid.stderr, notice + PR_BODY_INVALID_OUTPUT);
+	});
 });
 
 describe('CLI run() --pr-body with the rule at warn in a config file', () => {
-  let dir: string;
+	let dir: string;
 
-  useCleanEnv(COLOR_VARS);
-  useTempDir('commit-sentinel-prbody-warn-', async (path) => {
-    dir = path;
-    await mkdir(join(dir, '.git'));
-    await writeFile(
-      join(dir, 'commit-sentinel.config.ts'),
-      `export default { rules: { 'agent-attribution': ['warn'] } };`,
-    );
-    process.chdir(dir);
-  });
+	useCleanEnv(COLOR_VARS);
+	useTempDir('commit-sentinel-prbody-warn-', async (path) => {
+		dir = path;
+		await mkdir(join(dir, '.git'));
+		await writeFile(
+			join(dir, 'commit-sentinel.config.ts'),
+			`export default { rules: { 'agent-attribution': ['warn'] } };`,
+		);
+		process.chdir(dir);
+	});
 
-  it('exits 0 with the warning shown', async () => {
-    const result = await run(['--pr-body', PR_BODY_CREDIT]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stderr, '');
-    assert.match(result.stdout, /✔ Valid pull request description/);
-    assert.match(result.stdout, /⚠/);
-    assert.match(result.stdout, /1 warning\(s\)/);
-  });
+	it('exits 0 with the warning shown', async () => {
+		const result = await run(['--pr-body', PR_BODY_CREDIT]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stderr, '');
+		assert.match(result.stdout, /✔ Valid pull request description/);
+		assert.match(result.stdout, /⚠/);
+		assert.match(result.stdout, /1 warning\(s\)/);
+	});
 
-  it('exits 2 with --max-warnings 0', async () => {
-    const result = await run(['--pr-body', PR_BODY_CREDIT, '--max-warnings', '0']);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /Found 1 warning\(s\), exceeds --max-warnings limit of 0\./);
-  });
+	it('exits 2 with --max-warnings 0', async () => {
+		const result = await run(['--pr-body', PR_BODY_CREDIT, '--max-warnings', '0']);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /Found 1 warning\(s\), exceeds --max-warnings limit of 0\./);
+	});
 });
 
 describe('CLI run() --pr-body with the rule off in a config file', () => {
-  let dir: string;
+	let dir: string;
 
-  useTempDir('commit-sentinel-prbody-off-', async (path) => {
-    dir = path;
-    await mkdir(join(dir, '.git'));
-    await writeFile(
-      join(dir, 'commit-sentinel.config.ts'),
-      `export default { rules: { 'agent-attribution': 'off' } };`,
-    );
-    process.chdir(dir);
-  });
+	useTempDir('commit-sentinel-prbody-off-', async (path) => {
+		dir = path;
+		await mkdir(join(dir, '.git'));
+		await writeFile(
+			join(dir, 'commit-sentinel.config.ts'),
+			`export default { rules: { 'agent-attribution': 'off' } };`,
+		);
+		process.chdir(dir);
+	});
 
-  it('exits 1 with the exact error', async () => {
-    const result = await run(['--pr-body', 'Add login']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, PR_BODY_RULE_OFF_ERROR);
-  });
+	it('exits 1 with the exact error', async () => {
+		const result = await run(['--pr-body', 'Add login']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, PR_BODY_RULE_OFF_ERROR);
+	});
 
-  it('exits 1 with --preset hardened too, without the notice', async () => {
-    const result = await run(['--pr-body', 'Add login', '--preset', 'hardened']);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, PR_BODY_RULE_OFF_ERROR);
-  });
+	it('exits 1 with --preset hardened too, without the notice', async () => {
+		const result = await run(['--pr-body', 'Add login', '--preset', 'hardened']);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, PR_BODY_RULE_OFF_ERROR);
+	});
 });
 
 describe('CLI run() --fix', () => {
-  let dir: string;
+	let dir: string;
 
-  useCleanEnv(COLOR_VARS);
-  useTempDir('commit-sentinel-fix-', (path) => {
-    dir = path;
-  });
+	useCleanEnv(COLOR_VARS);
+	useTempDir('commit-sentinel-fix-', (path) => {
+		dir = path;
+	});
 
-  /** A config file with the conventional preset (subject-case warn, trailing period error). */
-  async function conventionalConfig(): Promise<string> {
-    const configPath = join(dir, 'conventional.config.ts');
-    await writeFile(configPath, `export default { extends: 'conventional' };`);
-    return configPath;
-  }
+	/** A config file with the conventional preset (subject-case warn, trailing period error). */
+	async function conventionalConfig(): Promise<string> {
+		const configPath = join(dir, 'conventional.config.ts');
+		await writeFile(configPath, `export default { extends: 'conventional' };`);
+		return configPath;
+	}
 
-  it('rewrites the file and prints the fix list then the report on stdout', async () => {
-    const configPath = await conventionalConfig();
-    const messageFile = join(dir, 'msg.txt');
-    await writeFile(messageFile, 'feat: Add login.\n', 'utf8');
+	it('rewrites the file and prints the fix list then the report on stdout', async () => {
+		const configPath = await conventionalConfig();
+		const messageFile = join(dir, 'msg.txt');
+		await writeFile(messageFile, 'feat: Add login.\n', 'utf8');
 
-    const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(await readFile(messageFile, 'utf8'), 'feat: add login\n');
-    assert.equal(result.stderr, '');
-    assert.equal(
-      result.stdout,
-      `✔ Fixed 2 problem(s) in ${messageFile}\n` +
-        '\n' +
-        '  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
-        '  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
-        '\n' +
-        '✔ Valid commit message: feat: add login\n',
-    );
-  });
+		const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(await readFile(messageFile, 'utf8'), 'feat: add login\n');
+		assert.equal(result.stderr, '');
+		assert.equal(
+			result.stdout,
+			`✔ Fixed 2 problem(s) in ${messageFile}\n` +
+				'\n' +
+				'  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
+				'  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
+				'\n' +
+				'✔ Valid commit message: feat: add login\n',
+		);
+	});
 
-  it(
-    'overwrites a symlink in place: the target changes, the link and its mode stay',
-    { skip: process.platform === 'win32' ? 'symlinks need privileges on Windows' : false },
-    async () => {
-      const configPath = await conventionalConfig();
-      const target = join(dir, 'target.txt');
-      const link = join(dir, 'link.txt');
-      await writeFile(target, 'feat: Add login.\n', 'utf8');
-      await chmod(target, 0o640);
-      await symlink(target, link);
+	it(
+		'overwrites a symlink in place: the target changes, the link and its mode stay',
+		{ skip: process.platform === 'win32' ? 'symlinks need privileges on Windows' : false },
+		async () => {
+			const configPath = await conventionalConfig();
+			const target = join(dir, 'target.txt');
+			const link = join(dir, 'link.txt');
+			await writeFile(target, 'feat: Add login.\n', 'utf8');
+			await chmod(target, 0o640);
+			await symlink(target, link);
 
-      const result = await run(['--fix', '--file', link, '--config', configPath]);
-      assert.equal(result.exitCode, 0);
-      // The write goes through the link: the target carries the fixed message.
-      assert.equal(await readFile(target, 'utf8'), 'feat: add login\n');
-      assert.ok((await lstat(link)).isSymbolicLink());
-      assert.equal((await stat(target)).mode & 0o777, 0o640);
-    },
-  );
+			const result = await run(['--fix', '--file', link, '--config', configPath]);
+			assert.equal(result.exitCode, 0);
+			// The write goes through the link: the target carries the fixed message.
+			assert.equal(await readFile(target, 'utf8'), 'feat: add login\n');
+			assert.ok((await lstat(link)).isSymbolicLink());
+			assert.equal((await stat(target)).mode & 0o777, 0o640);
+		},
+	);
 
-  it('writes a partial fix and reports the rest on stderr with exit 2', async () => {
-    const configPath = await conventionalConfig();
-    const messageFile = join(dir, 'msg.txt');
-    await writeFile(messageFile, 'yolo: Add login.\n', 'utf8');
+	it('writes a partial fix and reports the rest on stderr with exit 2', async () => {
+		const configPath = await conventionalConfig();
+		const messageFile = join(dir, 'msg.txt');
+		await writeFile(messageFile, 'yolo: Add login.\n', 'utf8');
 
-    const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '');
-    // The fixes are still written, and the rest is reported.
-    assert.equal(await readFile(messageFile, 'utf8'), 'yolo: add login\n');
-    assert.match(result.stderr, /^✔ Fixed 2 problem\(s\) in /);
-    assert.match(result.stderr, /Removed the period at the end of the subject\./);
-    assert.match(result.stderr, /Changed "Add" to "add" at the start of the subject\./);
-    assert.match(result.stderr, /✖ Invalid commit message: yolo: add login/);
-    assert.match(result.stderr, /\[type-enum\]/);
-  });
+		const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '');
+		// The fixes are still written, and the rest is reported.
+		assert.equal(await readFile(messageFile, 'utf8'), 'yolo: add login\n');
+		assert.match(result.stderr, /^✔ Fixed 2 problem\(s\) in /);
+		assert.match(result.stderr, /Removed the period at the end of the subject\./);
+		assert.match(result.stderr, /Changed "Add" to "add" at the start of the subject\./);
+		assert.match(result.stderr, /✖ Invalid commit message: yolo: add login/);
+		assert.match(result.stderr, /\[type-enum\]/);
+	});
 
-  it('does not touch the file when there is nothing to fix', async () => {
-    const configPath = await conventionalConfig();
-    const messageFile = join(dir, 'msg.txt');
-    await writeFile(messageFile, 'feat: add login\n', 'utf8');
-    const old = new Date('2000-01-01T00:00:00Z');
-    await utimes(messageFile, old, old);
+	it('does not touch the file when there is nothing to fix', async () => {
+		const configPath = await conventionalConfig();
+		const messageFile = join(dir, 'msg.txt');
+		await writeFile(messageFile, 'feat: add login\n', 'utf8');
+		const old = new Date('2000-01-01T00:00:00Z');
+		await utimes(messageFile, old, old);
 
-    const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, '✔ Valid commit message: feat: add login\n');
-    assert.equal(result.stderr, '');
-    assert.equal((await stat(messageFile)).mtimeMs, old.getTime());
-    assert.equal(await readFile(messageFile, 'utf8'), 'feat: add login\n');
-  });
+		const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, '✔ Valid commit message: feat: add login\n');
+		assert.equal(result.stderr, '');
+		assert.equal((await stat(messageFile)).mtimeMs, old.getTime());
+		assert.equal(await readFile(messageFile, 'utf8'), 'feat: add login\n');
+	});
 
-  it('prints the corrected message as the whole stdout of --message, the rest on stderr', async () => {
-    const configPath = await conventionalConfig();
-    const result = await run(['--fix', '--message', 'feat: Add login.', '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, 'feat: add login\n');
-    assert.equal(
-      result.stderr,
-      '✔ Fixed 2 problem(s)\n' +
-        '\n' +
-        '  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
-        '  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
-        '\n' +
-        '✔ Valid commit message: feat: add login\n',
-    );
-  });
+	it('prints the corrected message as the whole stdout of --message, the rest on stderr', async () => {
+		const configPath = await conventionalConfig();
+		const result = await run(['--fix', '--message', 'feat: Add login.', '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, 'feat: add login\n');
+		assert.equal(
+			result.stderr,
+			'✔ Fixed 2 problem(s)\n' +
+				'\n' +
+				'  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
+				'  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
+				'\n' +
+				'✔ Valid commit message: feat: add login\n',
+		);
+	});
 
-  it('adds one newline to a --message text that lacks one, fixed or not', async () => {
-    const configPath = await conventionalConfig();
-    const untouched = await run(['--fix', '--message', 'feat: add login', '--config', configPath]);
-    assert.equal(untouched.exitCode, 0);
-    assert.equal(untouched.stdout, 'feat: add login\n');
-    assert.equal(untouched.stderr, '✔ Valid commit message: feat: add login\n');
-  });
+	it('adds one newline to a --message text that lacks one, fixed or not', async () => {
+		const configPath = await conventionalConfig();
+		const untouched = await run(['--fix', '--message', 'feat: add login', '--config', configPath]);
+		assert.equal(untouched.exitCode, 0);
+		assert.equal(untouched.stdout, 'feat: add login\n');
+		assert.equal(untouched.stderr, '✔ Valid commit message: feat: add login\n');
+	});
 
-  it('keeps stdout as the corrected text with --quiet and exit 2', async () => {
-    const configPath = await conventionalConfig();
-    const quiet = await run(['--fix', '--message', 'feat: Add login.', '--quiet', '--config', configPath]);
-    assert.equal(quiet.exitCode, 0);
-    assert.equal(quiet.stdout, 'feat: add login\n');
-    assert.equal(quiet.stderr, '');
+	it('keeps stdout as the corrected text with --quiet and exit 2', async () => {
+		const configPath = await conventionalConfig();
+		const quiet = await run(['--fix', '--message', 'feat: Add login.', '--quiet', '--config', configPath]);
+		assert.equal(quiet.exitCode, 0);
+		assert.equal(quiet.stdout, 'feat: add login\n');
+		assert.equal(quiet.stderr, '');
 
-    const invalid = await run(['--fix', '--message', 'yolo: Add login.', '--quiet', '--config', configPath]);
-    assert.equal(invalid.exitCode, 2);
-    assert.equal(invalid.stdout, 'yolo: add login\n');
-    assert.doesNotMatch(invalid.stderr, /Fixed/);
-    assert.match(invalid.stderr, /\[type-enum\]/);
-  });
+		const invalid = await run(['--fix', '--message', 'yolo: Add login.', '--quiet', '--config', configPath]);
+		assert.equal(invalid.exitCode, 2);
+		assert.equal(invalid.stdout, 'yolo: add login\n');
+		assert.doesNotMatch(invalid.stderr, /Fixed/);
+		assert.match(invalid.stderr, /\[type-enum\]/);
+	});
 
-  it('passes --max-warnings 0 once the warning is fixed', async () => {
-    const configPath = await conventionalConfig();
-    // subject-case is a warning in the conventional preset.
-    const before = await run(['--message', 'feat: Add login', '--max-warnings', '0', '--config', configPath]);
-    assert.equal(before.exitCode, 2);
-    const result = await run(['--fix', '--message', 'feat: Add login', '--max-warnings', '0', '--config', configPath]);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, 'feat: add login\n');
-  });
+	it('passes --max-warnings 0 once the warning is fixed', async () => {
+		const configPath = await conventionalConfig();
+		// subject-case is a warning in the conventional preset.
+		const before = await run(['--message', 'feat: Add login', '--max-warnings', '0', '--config', configPath]);
+		assert.equal(before.exitCode, 2);
+		const result = await run(['--fix', '--message', 'feat: Add login', '--max-warnings', '0', '--config', configPath]);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, 'feat: add login\n');
+	});
 
-  it('exits 1 for --fix with --json or --sarif, and leaves the file unchanged', async () => {
-    const configPath = await conventionalConfig();
-    const messageFile = join(dir, 'msg.txt');
-    await writeFile(messageFile, 'feat: Add login.\n', 'utf8');
-    for (const flag of ['--json', '--sarif']) {
-      const result = await run(['--fix', '--file', messageFile, flag, '--config', configPath]);
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.stdout, '');
-      assert.equal(result.stderr, 'Cannot use --fix with --json or --sarif.\n');
-      assert.equal(await readFile(messageFile, 'utf8'), 'feat: Add login.\n');
-    }
-  });
+	it('exits 1 for --fix with --json or --sarif, and leaves the file unchanged', async () => {
+		const configPath = await conventionalConfig();
+		const messageFile = join(dir, 'msg.txt');
+		await writeFile(messageFile, 'feat: Add login.\n', 'utf8');
+		for (const flag of ['--json', '--sarif']) {
+			const result = await run(['--fix', '--file', messageFile, flag, '--config', configPath]);
+			assert.equal(result.exitCode, 1);
+			assert.equal(result.stdout, '');
+			assert.equal(result.stderr, 'Cannot use --fix with --json or --sarif.\n');
+			assert.equal(await readFile(messageFile, 'utf8'), 'feat: Add login.\n');
+		}
+	});
 
-  it('exits 1 for --fix without --message, --file or --stdin', async () => {
-    for (const args of [[], ['--commit', 'HEAD'], ['--range', 'HEAD..HEAD'], ['--pr-body', 'x']]) {
-      const result = await run(['--fix', ...args]);
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.stdout, '');
-      assert.equal(
-        result.stderr,
-        'Option --fix needs --message, --file or --stdin. Existing commits are never rewritten.\n',
-      );
-    }
-  });
+	it('exits 1 for --fix without --message, --file or --stdin', async () => {
+		for (const args of [[], ['--commit', 'HEAD'], ['--range', 'HEAD..HEAD'], ['--pr-body', 'x']]) {
+			const result = await run(['--fix', ...args]);
+			assert.equal(result.exitCode, 1);
+			assert.equal(result.stdout, '');
+			assert.equal(
+				result.stderr,
+				'Option --fix needs --message, --file or --stdin. Existing commits are never rewritten.\n',
+			);
+		}
+	});
 
-  it('exits 1 for a file that is not valid UTF-8, and leaves it unchanged', async () => {
-    const configPath = await conventionalConfig();
-    const messageFile = join(dir, 'latin1.txt');
-    // 'feat: ' followed by a lone Latin-1 é — not valid UTF-8.
-    const bytes = Buffer.from([0x66, 0x65, 0x61, 0x74, 0x3a, 0x20, 0xe9, 0x78]);
-    await writeFile(messageFile, bytes);
+	it('exits 1 for a file that is not valid UTF-8, and leaves it unchanged', async () => {
+		const configPath = await conventionalConfig();
+		const messageFile = join(dir, 'latin1.txt');
+		// 'feat: ' followed by a lone Latin-1 é — not valid UTF-8.
+		const bytes = Buffer.from([0x66, 0x65, 0x61, 0x74, 0x3a, 0x20, 0xe9, 0x78]);
+		await writeFile(messageFile, bytes);
 
-    const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, `Cannot fix ${messageFile}: it is not valid UTF-8 text.\n`);
-    assert.deepEqual(await readFile(messageFile), bytes);
-  });
+		const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, `Cannot fix ${messageFile}: it is not valid UTF-8 text.\n`);
+		assert.deepEqual(await readFile(messageFile), bytes);
+	});
 
-  it('exits 1 when --file is a directory', async () => {
-    const result = await run(['--fix', '--file', dir]);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.equal(result.stderr, `Cannot fix ${dir}: it is not a regular file. Use --stdin instead.\n`);
-  });
+	it('exits 1 when --file is a directory', async () => {
+		const result = await run(['--fix', '--file', dir]);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.equal(result.stderr, `Cannot fix ${dir}: it is not a regular file. Use --stdin instead.\n`);
+	});
 
-  it('exits 1 for a missing file', async () => {
-    const result = await run(['--fix', '--file', join(dir, 'missing.txt')]);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, '');
-    assert.match(result.stderr, /ENOENT/);
-  });
+	it('exits 1 for a missing file', async () => {
+		const result = await run(['--fix', '--file', join(dir, 'missing.txt')]);
+		assert.equal(result.exitCode, 1);
+		assert.equal(result.stdout, '');
+		assert.match(result.stderr, /ENOENT/);
+	});
 
-  it(
-    'exits 1 when the file cannot be written',
-    { skip: process.geteuid?.() === 0 ? 'root can write a read-only file' : false },
-    async () => {
-      const configPath = await conventionalConfig();
-      const messageFile = join(dir, 'readonly.txt');
-      await writeFile(messageFile, 'feat: Add login.\n', 'utf8');
-      await chmod(messageFile, 0o444);
+	it(
+		'exits 1 when the file cannot be written',
+		{ skip: process.geteuid?.() === 0 ? 'root can write a read-only file' : false },
+		async () => {
+			const configPath = await conventionalConfig();
+			const messageFile = join(dir, 'readonly.txt');
+			await writeFile(messageFile, 'feat: Add login.\n', 'utf8');
+			await chmod(messageFile, 0o444);
 
-      const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.stdout, '');
-      assert.match(result.stderr, /EACCES|permission denied/i);
-      assert.equal(await readFile(messageFile, 'utf8'), 'feat: Add login.\n');
-    },
-  );
+			const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+			assert.equal(result.exitCode, 1);
+			assert.equal(result.stdout, '');
+			assert.match(result.stderr, /EACCES|permission denied/i);
+			assert.equal(await readFile(messageFile, 'utf8'), 'feat: Add login.\n');
+		},
+	);
 
-  it('prints one annotation for the remaining problem on GitHub Actions', async () => {
-    const restore = saveEnv(['GITHUB_ACTIONS', 'GITHUB_BASE_REF']);
-    process.env.GITHUB_ACTIONS = 'true';
-    delete process.env.GITHUB_BASE_REF;
-    try {
-      const configPath = await conventionalConfig();
-      const messageFile = join(dir, 'msg.txt');
-      await writeFile(messageFile, 'yolo: Add login.\n', 'utf8');
+	it('prints one annotation for the remaining problem on GitHub Actions', async () => {
+		const restore = saveEnv(['GITHUB_ACTIONS', 'GITHUB_BASE_REF']);
+		process.env.GITHUB_ACTIONS = 'true';
+		delete process.env.GITHUB_BASE_REF;
+		try {
+			const configPath = await conventionalConfig();
+			const messageFile = join(dir, 'msg.txt');
+			await writeFile(messageFile, 'yolo: Add login.\n', 'utf8');
 
-      const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
-      assert.equal(result.exitCode, 2);
-      const annotationLines = result.stderr.split('\n').filter((line) => line.startsWith('::'));
-      assert.equal(annotationLines.length, 1);
-      assert.match(annotationLines[0]!, /^::error title=Commit message::/);
-      assert.match(annotationLines[0]!, /\[type-enum\]/);
-      // The annotation leads stderr, before the fix list and the report.
-      assert.ok(result.stderr.startsWith('::error'));
-      assert.match(result.stderr, /✔ Fixed 2 problem\(s\)/);
-    } finally {
-      restore();
-    }
-  });
+			const result = await run(['--fix', '--file', messageFile, '--config', configPath]);
+			assert.equal(result.exitCode, 2);
+			const annotationLines = result.stderr.split('\n').filter((line) => line.startsWith('::'));
+			assert.equal(annotationLines.length, 1);
+			assert.match(annotationLines[0]!, /^::error title=Commit message::/);
+			assert.match(annotationLines[0]!, /\[type-enum\]/);
+			// The annotation leads stderr, before the fix list and the report.
+			assert.ok(result.stderr.startsWith('::error'));
+			assert.match(result.stderr, /✔ Fixed 2 problem\(s\)/);
+		} finally {
+			restore();
+		}
+	});
 
-  it('keeps stdout clean of the annotation with --message on GitHub Actions', async () => {
-    const restore = saveEnv(['GITHUB_ACTIONS', 'GITHUB_BASE_REF']);
-    process.env.GITHUB_ACTIONS = 'true';
-    delete process.env.GITHUB_BASE_REF;
-    try {
-      const configPath = await conventionalConfig();
-      const result = await run(['--fix', '--message', 'yolo: Add login.', '--config', configPath]);
-      assert.equal(result.exitCode, 2);
-      assert.equal(result.stdout, 'yolo: add login\n');
-      assert.ok(result.stderr.startsWith('::error'));
-    } finally {
-      restore();
-    }
-  });
+	it('keeps stdout clean of the annotation with --message on GitHub Actions', async () => {
+		const restore = saveEnv(['GITHUB_ACTIONS', 'GITHUB_BASE_REF']);
+		process.env.GITHUB_ACTIONS = 'true';
+		delete process.env.GITHUB_BASE_REF;
+		try {
+			const configPath = await conventionalConfig();
+			const result = await run(['--fix', '--message', 'yolo: Add login.', '--config', configPath]);
+			assert.equal(result.exitCode, 2);
+			assert.equal(result.stdout, 'yolo: add login\n');
+			assert.ok(result.stderr.startsWith('::error'));
+		} finally {
+			restore();
+		}
+	});
 
-  it('colors the list for the terminal it is written to, never the corrected text', async () => {
-    const configPath = await conventionalConfig();
-    const { isTTY } = process.stderr;
-    process.stderr.isTTY = true;
-    try {
-      const result = await run(['--fix', '--message', 'feat: Add login', '--config', configPath]);
-      assert.equal(result.stdout, 'feat: add login\n');
-      assert.ok(result.stderr.startsWith('\u001b[32m✔\u001b[39m Fixed 1 problem(s)'));
-    } finally {
-      process.stderr.isTTY = isTTY;
-    }
-  });
+	it('colors the list for the terminal it is written to, never the corrected text', async () => {
+		const configPath = await conventionalConfig();
+		const { isTTY } = process.stderr;
+		process.stderr.isTTY = true;
+		try {
+			const result = await run(['--fix', '--message', 'feat: Add login', '--config', configPath]);
+			assert.equal(result.stdout, 'feat: add login\n');
+			assert.ok(result.stderr.startsWith('\u001b[32m✔\u001b[39m Fixed 1 problem(s)'));
+		} finally {
+			process.stderr.isTTY = isTTY;
+		}
+	});
 
-  it('takes --message as it is: a line starting with # is not a comment', async () => {
-    const configPath = await conventionalConfig();
-    const result = await run(['--fix', '--message', '# note\nfeat:x', '--config', configPath]);
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stdout, '# note\nfeat:x\n');
-  });
+	it('takes --message as it is: a line starting with # is not a comment', async () => {
+		const configPath = await conventionalConfig();
+		const result = await run(['--fix', '--message', '# note\nfeat:x', '--config', configPath]);
+		assert.equal(result.exitCode, 2);
+		assert.equal(result.stdout, '# note\nfeat:x\n');
+	});
 
-  it('exits 1 with the usage error when GitHub variables are set and no source is given', async () => {
-    const restore = saveEnv(['GITHUB_ACTIONS', 'GITHUB_BASE_REF']);
-    process.env.GITHUB_ACTIONS = 'true';
-    process.env.GITHUB_BASE_REF = 'main';
-    try {
-      const result = await run(['--fix']);
-      assert.equal(result.exitCode, 1);
-      assert.equal(result.stdout, '');
-      assert.equal(
-        result.stderr,
-        'Option --fix needs --message, --file or --stdin. Existing commits are never rewritten.\n',
-      );
-    } finally {
-      restore();
-    }
-  });
+	it('exits 1 with the usage error when GitHub variables are set and no source is given', async () => {
+		const restore = saveEnv(['GITHUB_ACTIONS', 'GITHUB_BASE_REF']);
+		process.env.GITHUB_ACTIONS = 'true';
+		process.env.GITHUB_BASE_REF = 'main';
+		try {
+			const result = await run(['--fix']);
+			assert.equal(result.exitCode, 1);
+			assert.equal(result.stdout, '');
+			assert.equal(
+				result.stderr,
+				'Option --fix needs --message, --file or --stdin. Existing commits are never rewritten.\n',
+			);
+		} finally {
+			restore();
+		}
+	});
 });
 
 describe('CLI run() --fix with a config file found by the walk', () => {
-  let dir: string;
-  let notice: string;
+	let dir: string;
+	let notice: string;
 
-  useCleanEnv(COLOR_VARS);
-  useTempDir('commit-sentinel-fix-walk-', async (path) => {
-    dir = path;
-    await writeFile(
-      join(dir, 'commit-sentinel.config.ts'),
-      `export default { extends: 'conventional' };`,
-    );
-    process.chdir(dir);
-    // process.cwd() resolves symlinks, matching the CLI's derived config path.
-    notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'commit-sentinel.config.ts')}.\n`;
-  });
+	useCleanEnv(COLOR_VARS);
+	useTempDir('commit-sentinel-fix-walk-', async (path) => {
+		dir = path;
+		await writeFile(
+			join(dir, 'commit-sentinel.config.ts'),
+			`export default { extends: 'conventional' };`,
+		);
+		process.chdir(dir);
+		// process.cwd() resolves symlinks, matching the CLI's derived config path.
+		notice = `ℹ Ignored --preset hardened: using the config file ${join(process.cwd(), 'commit-sentinel.config.ts')}.\n`;
+	});
 
-  it('puts the ignored-preset notice first on stderr', async () => {
-    const result = await run(['--fix', '--message', 'feat: Add login.', '--preset', 'hardened']);
-    assert.equal(result.exitCode, 0);
-    assert.equal(result.stdout, 'feat: add login\n');
-    assert.equal(
-      result.stderr,
-      notice +
-        '✔ Fixed 2 problem(s)\n' +
-        '\n' +
-        '  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
-        '  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
-        '\n' +
-        '✔ Valid commit message: feat: add login\n',
-    );
-  });
+	it('puts the ignored-preset notice first on stderr', async () => {
+		const result = await run(['--fix', '--message', 'feat: Add login.', '--preset', 'hardened']);
+		assert.equal(result.exitCode, 0);
+		assert.equal(result.stdout, 'feat: add login\n');
+		assert.equal(
+			result.stderr,
+			notice +
+				'✔ Fixed 2 problem(s)\n' +
+				'\n' +
+				'  ✔ Removed the period at the end of the subject. [subject-no-trailing-period]\n' +
+				'  ✔ Changed "Add" to "add" at the start of the subject. [subject-case]\n' +
+				'\n' +
+				'✔ Valid commit message: feat: add login\n',
+		);
+	});
 
-  it('carries no notice on the exit-1 errors', async () => {
-    const missing = await run(['--fix', '--file', join(dir, 'missing.txt'), '--preset', 'hardened']);
-    assert.equal(missing.exitCode, 1);
-    assert.ok(!missing.stderr.includes('Ignored --preset'));
+	it('carries no notice on the exit-1 errors', async () => {
+		const missing = await run(['--fix', '--file', join(dir, 'missing.txt'), '--preset', 'hardened']);
+		assert.equal(missing.exitCode, 1);
+		assert.ok(!missing.stderr.includes('Ignored --preset'));
 
-    const usage = await run(['--fix', '--preset', 'hardened']);
-    assert.equal(usage.exitCode, 1);
-    assert.equal(
-      usage.stderr,
-      'Option --fix needs --message, --file or --stdin. Existing commits are never rewritten.\n',
-    );
-  });
+		const usage = await run(['--fix', '--preset', 'hardened']);
+		assert.equal(usage.exitCode, 1);
+		assert.equal(
+			usage.stderr,
+			'Option --fix needs --message, --file or --stdin. Existing commits are never rewritten.\n',
+		);
+	});
 });

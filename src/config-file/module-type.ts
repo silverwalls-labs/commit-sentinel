@@ -13,27 +13,27 @@ import { isFile, isObject, readJsonFile } from './files.ts';
  * other than `"module"` — including `"Module"` — counts as not a module.
  */
 export async function usesEsModuleSyntax(dir: string): Promise<boolean> {
-  const packageJson = await findNearestPackageJson(dir);
-  if (packageJson === null) return true;
-  try {
-    const parsed = await readJsonFile(packageJson);
-    if (!isObject(parsed) || (parsed.type !== undefined && typeof parsed.type !== 'string')) {
-      throw new Error('expected an object with an optional string "type"');
-    }
-    return parsed.type === 'module';
-  } catch (err) {
-    // Node could not load any config under this package.json either.
-    throw new Error(`Cannot read ${packageJson}: ${(err as Error).message}`);
-  }
+	const packageJson = await findNearestPackageJson(dir);
+	if (packageJson === null) return true;
+	try {
+		const parsed = await readJsonFile(packageJson);
+		if (!isObject(parsed) || (parsed.type !== undefined && typeof parsed.type !== 'string')) {
+			throw new Error('expected an object with an optional string "type"');
+		}
+		return parsed.type === 'module';
+	} catch (err) {
+		// Node could not load any config under this package.json either.
+		throw new Error(`Cannot read ${packageJson}: ${(err as Error).message}`);
+	}
 }
 
 async function findNearestPackageJson(dir: string): Promise<string | null> {
-  let current = resolve(dir);
-  for (;;) {
-    const candidate = join(current, 'package.json');
-    if (await isFile(candidate)) return candidate;
-    const parent = dirname(current);
-    if (parent === current) return null;
-    current = parent;
-  }
+	let current = resolve(dir);
+	for (;;) {
+		const candidate = join(current, 'package.json');
+		if (await isFile(candidate)) return candidate;
+		const parent = dirname(current);
+		if (parent === current) return null;
+		current = parent;
+	}
 }

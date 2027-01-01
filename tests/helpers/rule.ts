@@ -9,22 +9,22 @@ import type { Rule, RuleProblem } from '../../src/rules/types.ts';
  * metadata unless given.
  */
 export function checkMessage<Options extends object>(
-  rule: Rule<Options>,
-  message: string,
-  options?: Options,
-  git?: GitMeta | null,
+	rule: Rule<Options>,
+	message: string,
+	options?: Options,
+	git?: GitMeta | null,
 ): RuleProblem[] {
-  return rule.validate({
-    commit: parseCommit(message),
-    git: git ?? null,
-    options: options ?? ({} as Options),
-  });
+	return rule.validate({
+		commit: parseCommit(message),
+		git: git ?? null,
+		options: options ?? ({} as Options),
+	});
 }
 
 /** The expected `validateOptions` problem message for a numeric limit option, by key. */
 const LIMIT_OPTION_MESSAGES = {
-  max: /positive integer/,
-  min: /non-negative integer/,
+	max: /positive integer/,
+	min: /non-negative integer/,
 } as const;
 
 /**
@@ -33,25 +33,25 @@ const LIMIT_OPTION_MESSAGES = {
  * problem with the message for that option.
  */
 export function describeLimitOption<Key extends 'max' | 'min'>(
-  rule: Rule<{ [K in Key]?: number }>,
-  key: Key,
-  values: { valid: readonly number[]; invalid: readonly unknown[] },
+	rule: Rule<{ [K in Key]?: number }>,
+	key: Key,
+	values: { valid: readonly number[]; invalid: readonly unknown[] },
 ): void {
-  describe('validateOptions', () => {
-    for (const value of values.valid) {
-      it(`accepts ${key} ${value}`, () => {
-        assert.equal(rule.validateOptions!({ [key]: value } as { [K in Key]?: number }).length, 0);
-      });
-    }
-    it(`accepts no ${key}`, () => {
-      assert.equal(rule.validateOptions!({}).length, 0);
-    });
-    for (const value of values.invalid) {
-      it(`rejects ${key} ${JSON.stringify(value)}`, () => {
-        const problems = rule.validateOptions!({ [key]: value } as { [K in Key]?: number });
-        assert.equal(problems.length, 1);
-        assert.match(problems[0]!.message, LIMIT_OPTION_MESSAGES[key]);
-      });
-    }
-  });
+	describe('validateOptions', () => {
+		for (const value of values.valid) {
+			it(`accepts ${key} ${value}`, () => {
+				assert.equal(rule.validateOptions!({ [key]: value } as { [K in Key]?: number }).length, 0);
+			});
+		}
+		it(`accepts no ${key}`, () => {
+			assert.equal(rule.validateOptions!({}).length, 0);
+		});
+		for (const value of values.invalid) {
+			it(`rejects ${key} ${JSON.stringify(value)}`, () => {
+				const problems = rule.validateOptions!({ [key]: value } as { [K in Key]?: number });
+				assert.equal(problems.length, 1);
+				assert.match(problems[0]!.message, LIMIT_OPTION_MESSAGES[key]);
+			});
+		}
+	});
 }

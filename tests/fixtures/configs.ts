@@ -5,5 +5,5 @@
  * `", 'author-email': 'warn'"`).
  */
 export function agentWarnConfigSource(extraRules = ''): string {
-  return `export default { extends: 'strict', rules: { 'agent-attribution': 'warn'${extraRules} } };`;
+	return `export default { extends: 'strict', rules: { 'agent-attribution': 'warn'${extraRules} } };`;
 }
